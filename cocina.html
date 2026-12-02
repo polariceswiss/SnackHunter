@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cocina — Snack Hunter</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/cocina.css?v=1">
+</head>
+<body>
+  <main id="lock" class="lock">
+    <p class="kicker">Snack Hunter · cocina</p>
+    <h1>La plancha.</h1>
+    <p class="lede">Misma clave de la caja. Esta pantalla es solo para la cocina.</p>
+    <form id="pin-form">
+      <label>Clave
+        <input id="pin" inputmode="numeric" autocomplete="off" maxlength="8" autofocus>
+      </label>
+      <button type="submit">Abrir cocina</button>
+      <p id="pin-error"></p>
+    </form>
+  </main>
+
+  <div id="desk" class="desk" hidden>
+    <header class="bar">
+      <strong>Cocina</strong>
+      <span id="clock"></span>
+      <label class="auto-print"><input id="auto-print" type="checkbox" checked> Imprimir al llegar</label>
+      <button id="out" type="button">Cerrar</button>
+    </header>
+
+    <section id="flash" class="flash" hidden aria-live="assertive">
+      <p class="flash-kicker">Orden nueva</p>
+      <h2 id="flash-name"></h2>
+      <p id="flash-meta" class="flash-meta"></p>
+      <ol id="flash-items" class="flash-items"></ol>
+      <p id="flash-total" class="flash-total"></p>
+      <button id="flash-ack" type="button">A la plancha</button>
+    </section>
+
+    <section class="rail-wrap">
+      <p class="kicker">En fila · por llegada</p>
+      <div id="rail" class="rail" aria-live="polite"></div>
+      <p id="empty" class="empty">Nada en la plancha. Cuando paguen y dejen el pedido, aparece aquí.</p>
+    </section>
+  </div>
+
+  <iframe id="print-frame" class="print-frame" title="ticket"></iframe>
+
+  <script src="js/house.js?v=22"></script>
+  <script src="js/cocina.js?v=1"></script>
+</body>
+</html>

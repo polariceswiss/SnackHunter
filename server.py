@@ -279,7 +279,7 @@ class Handler(SimpleHTTPRequestHandler):
             "eta": num("eta", 240),
             "guest": {"name": name, "phone": phone},
             "pay": order.get("pay") if order.get("pay") in PAYS else "efectivo",
-            "paid": False,
+            "paid": bool(order.get("paid")),
             "status": "nueva",
             "sub": num("sub", 500000),
             "fee": num("fee", 10000),
@@ -308,4 +308,9 @@ class Handler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     os.chdir(ROOT)
-    ThreadingHTTPServer(("127.0.0.1", 8765), Handler).serve_forever()
+    host = os.environ.get("SH_HOST", "0.0.0.0")
+    port = int(os.environ.get("SH_PORT", "8765"))
+    print("Snack Hunter house server on http://{}:{}/".format(host if host != "0.0.0.0" else "127.0.0.1", port))
+    print("Cocina: http://<esta-pc>:{}/cocina.html".format(port))
+    print("Caja:   http://<esta-pc>:{}/caja.html".format(port))
+    ThreadingHTTPServer((host, port), Handler).serve_forever()

@@ -416,6 +416,9 @@
       if (line.wish && line.wish.trim()) bits.push(line.wish.trim());
       return { id: line.id, name: item.name, qty: 1, note: bits.join(", "), cents: SH.lineCents(line) };
     });
+    // Mostrador / commitment at checkout counts as ready for kitchen.
+    // Cash/card/zelle on arrival stay unpaid until caja marks them.
+    var paidNow = pay === "mostrador";
     var order = {
       id: SH.newId(),
       created: new Date().toISOString(),
@@ -426,7 +429,7 @@
       eta: service === "carrito" && drop ? SH.eta(SH.milesBetween(HOUSE.lat, HOUSE.lng, drop.lat, drop.lng)) : SH.HOUSE.prepMin,
       guest: { name: name, phone: phone },
       pay: pay,
-      paid: false,
+      paid: paidNow,
       status: "nueva",
       sub: bill.sub,
       fee: bill.fee,
