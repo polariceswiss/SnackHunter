@@ -33,7 +33,9 @@
 
   function live(list) {
     return (list || []).filter(function (order) {
-      return order.status === "nueva" || order.status === "plancha" || order.status === "lista";
+      if (order.status === "plancha" || order.status === "lista") return true;
+      // Cocina solo ve "nueva" cuando ya está pagada (mostrador al colocar, o caja).
+      return order.status === "nueva" && !!order.paid;
     }).sort(function (a, b) {
       return String(a.created || "").localeCompare(String(b.created || ""));
     });
@@ -55,12 +57,9 @@
       var was = seen[key];
       seen[key] = { status: order.status, paid: !!order.paid };
       if (firstBoot) return;
-      if (!was && (order.status === "nueva" || order.status === "plancha")) {
-        showFlash(order, true);
-        return;
-      }
-      if (was && !was.paid && order.paid) {
-        showFlash(order, false);
+      // Pantalla completa solo cuando el pago quedó listo → llega a cocina.
+      if (order.paid && (!was || !was.paid)) {
+        showFlash(order, !was);
       }
     });
   }
