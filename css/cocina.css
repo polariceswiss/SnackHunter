@@ -21,6 +21,8 @@ html, body {
   font-family: var(--sans);
 }
 
+[hidden] { display: none !important; }
+
 .lock {
   min-height: 100dvh;
   display: grid;
