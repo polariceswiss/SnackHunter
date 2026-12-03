@@ -3,10 +3,21 @@
   var HOUSE = SH.HOUSE;
   var map, layer;
 
-  function openDesk() {
+  var deskReady = false;
+
+  function showDesk() {
+    if (deskReady) return;
+    deskReady = true;
     try { sessionStorage.setItem("sh.caja", "1"); } catch (e) {}
-    document.getElementById("lock").hidden = true;
-    document.getElementById("desk").hidden = false;
+    var lock = document.getElementById("lock");
+    var desk = document.getElementById("desk");
+    if (lock) lock.hidden = true;
+    if (desk) {
+      desk.hidden = false;
+      desk.classList.remove("is-enter");
+      void desk.offsetWidth;
+      desk.classList.add("is-enter");
+    }
     fillHouse();
     fillPrices();
     refresh();
@@ -14,6 +25,17 @@
     armRealtime();
     // Map must init after desk is visible or Leaflet gets a 0×0 box.
     setTimeout(mountMap, 40);
+    setTimeout(mountMap, 400);
+  }
+
+  function openDesk() {
+    var lock = document.getElementById("lock");
+    if (lock && !lock.hidden) {
+      lock.classList.add("is-leaving");
+      setTimeout(showDesk, 420);
+    } else {
+      showDesk();
+    }
   }
 
   var chatSeen = 0;
@@ -559,21 +581,25 @@
     if (stopRealtime) return;
     if (typeof SH.startRealtime === "function") {
       realtimeHandle = SH.startRealtime(function (meta) {
-        if (document.getElementById("desk").hidden) return;
+        if (!deskReady || document.getElementById("desk").hidden) return;
         if (meta && meta.reason === "ping") {
           paintLink(meta.link);
           return;
         }
         refresh().then(function () { paintLink(meta && meta.link); });
       }, {
-        visibleMs: 1400,
-        hiddenMs: 7000,
+        visibleMs: 1200,
+        hiddenMs: 6000,
         onStatus: paintLink
       });
       stopRealtime = typeof realtimeHandle === "function" ? realtimeHandle : realtimeHandle.stop;
+      paintLink(realtimeHandle && realtimeHandle.link && realtimeHandle.link());
     } else if (typeof SH.onHouseChange === "function") {
-      SH.onHouseChange(function () {
-        if (!document.getElementById("desk").hidden) refresh();
+      SH.onHouseChange(function (event) {
+        var key = event && event.detail && event.detail.key;
+        if (!key || key === "sh.orders") {
+          if (deskReady) refresh();
+        }
       });
       paintLink({ mode: "bus", label: "Puente local · bus", ok: true, sse: false });
     }
@@ -760,8 +786,33 @@
   if (simBurst) simBurst.addEventListener("click", sendBurst);
   if (simClear) simClear.addEventListener("click", clearSims);
 
-  if (sessionStorage.getItem("sh.caja") === "1" && sessionStorage.getItem("sh.cajaPin")) openDesk();
+  (function bootCaja() {
+    var pin = "";
+    try {
+      pin = sessionStorage.getItem("sh.cajaPin") || localStorage.getItem("sh.staffPin") || "";
+    } catch (e) {}
+    if (sessionStorage.getItem("sh.caja") === "1" && pin) {
+      try { sessionStorage.setItem("sh.cajaPin", pin); } catch (e) {}
+      openDesk();
+      return;
+    }
+    if (pin) {
+      fetch("/api/orders", { headers: { "X-House-Pin": pin } }).then(function (res) {
+        if (res.ok) {
+          try {
+            sessionStorage.setItem("sh.cajaPin", pin);
+            localStorage.setItem("sh.staffPin", pin);
+          } catch (e) {}
+          openDesk();
+        }
+      }).catch(function () {
+        var expected = String((SH.settings && SH.settings().pin) || (SH.HOUSE && SH.HOUSE.pin) || "");
+        if (pin && pin === expected) openDesk();
+      });
+    }
+  })();
+
   setInterval(function () {
-    if (!document.getElementById("desk").hidden) refreshChat();
+    if (deskReady && !document.getElementById("desk").hidden) refreshChat();
   }, 4000);
 })();

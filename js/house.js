@@ -1113,7 +1113,24 @@
       if (!res.ok) throw new Error("no");
       return res.json();
     }).then(function (rows) {
-      if (Array.isArray(rows) && rows.length) write("sh.orders", rows);
+      if (!Array.isArray(rows)) return local;
+      // Prefer server book. Keep very-fresh local-only rows (e.g. mid-flight sim)
+      // so caja→cocina never blanks for a tick.
+      var byId = {};
+      rows.forEach(function (row) {
+        if (row && row.id) byId[row.id] = row;
+      });
+      var now = Date.now();
+      local.forEach(function (row) {
+        if (!row || !row.id || byId[row.id]) return;
+        var t = Date.parse(row.created || "") || 0;
+        if (now - t < 15000) byId[row.id] = row;
+      });
+      var merged = Object.keys(byId).map(function (id) { return byId[id]; });
+      merged.sort(function (a, b) {
+        return String(b.created || "").localeCompare(String(a.created || ""));
+      });
+      write("sh.orders", merged.slice(0, 200));
       return localOrders();
     }).catch(function () {
       return local;

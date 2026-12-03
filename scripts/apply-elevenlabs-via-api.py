@@ -97,7 +97,8 @@ def main():
         "Welcome to Snack Hunter Cafeteria{{user_name}}. "
         "Would you like Spanish, or keep going in English?"
     )
-    VOICE_ID = "PkXdd1CtcEwYvEaKpJSR"
+    voice_file = ROOT / "assets" / "snack-voice-id.txt"
+    VOICE_ID = voice_file.read_text(encoding="utf-8").strip() if voice_file.exists() else "PkXdd1CtcEwYvEaKpJSR"
     payload = {
         "conversation_config": {
             "agent": {

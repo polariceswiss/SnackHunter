@@ -10,13 +10,16 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=9">
+  <link rel="stylesheet" href="css/caja.css?v=10">
 </head>
 <body>
-  <main id="lock">
+  <div class="atmosphere" aria-hidden="true"></div>
+
+  <main id="lock" class="lock">
+    <img class="lock-logo" src="assets/logo-circle-512.png" alt="Snack Hunter" width="220" height="220">
     <p class="kicker">The Big Boss</p>
-    <h1>La caja</h1>
-    <p class="lock-lede">Controla pedidos, precios y la cocina. No aparece en la carta pública.</p>
+    <h1>Bienvenido.</h1>
+    <p class="lock-lede">La caja de Snack Hunter. Pedidos, precios, puente con cocina y simulaciones de prueba.</p>
     <form id="pin-form">
       <label>Clave de la casa
         <span class="pin-wrap">
@@ -24,19 +27,25 @@
           <button id="pin-eye" class="pin-eye" type="button" aria-label="Mostrar clave">👁</button>
         </span>
       </label>
-      <button type="submit">Abrir</button>
+      <button type="submit">Entrar a caja</button>
       <p id="pin-error"></p>
     </form>
   </main>
 
-  <div id="desk" hidden>
-    <header>
-      <strong>The Big Boss</strong>
+  <div id="desk" class="desk" hidden>
+    <header class="bar">
+      <div class="brand">
+        <img class="bar-logo" src="assets/logo-circle.png" alt="" width="42" height="42">
+        <div>
+          <strong>The Big Boss</strong>
+          <span class="bar-sub">Caja · puente vivo</span>
+        </div>
+      </div>
       <span id="live-dot" class="live-dot" title="Tiempo real">Live</span>
       <span id="link-chip" class="link-chip" title="Puente caja ↔ cocina"><span class="link-dot" aria-hidden="true"></span><span id="link-label">Puente…</span></span>
-      <a id="open-cocina" href="cocina.html" target="_blank" rel="noopener">Abrir Kitchen Crew</a>
-      <button id="chat-toggle" type="button">Chat</button>
-      <button id="out" type="button">Cerrar</button>
+      <a id="open-cocina" class="ghost-btn" href="cocina.html" target="_blank" rel="noopener">Abrir Kitchen Crew</a>
+      <button id="chat-toggle" class="ghost-btn" type="button">Chat</button>
+      <button id="out" class="ghost-btn" type="button">Cerrar</button>
     </header>
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
@@ -128,7 +137,7 @@
             </label>
             <p class="note pin-security">Misma clave para The Big Boss y Kitchen Crew. Nivel de seguridad: solo personal; cámbiala si alguien sale del equipo. <a href="politicas.html" target="_blank" rel="noopener">Políticas</a>.</p>
             <button type="submit">Guardar la casa</button>
-            <p id="house-note"></p>
+            <p id="house-note" class="note"></p>
           </form>
         </section>
       </div>
@@ -139,11 +148,11 @@
             <p class="kicker">Línea interna</p>
             <h2>The Big Boss</h2>
           </div>
-          <button id="chat-close" type="button">Cerrar</button>
+          <button id="chat-close" class="ghost-btn" type="button">Cerrar</button>
         </header>
         <div id="chat-log" class="chat-log"></div>
         <form id="chat-form" class="chat-form">
-          <input id="chat-text" maxlength="500" placeholder="Mensaje a Kitchen Crew…" autocomplete="off">
+          <input id="chat-text" maxlength="500" placeholder="Mensaje a Kitchen Crew" autocomplete="off">
           <button type="submit">Enviar</button>
         </form>
       </aside>
@@ -152,7 +161,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=33"></script>
-  <script src="js/caja.js?v=15"></script>
+  <script src="js/house.js?v=34"></script>
+  <script src="js/caja.js?v=16"></script>
 </body>
 </html>
