@@ -1414,9 +1414,43 @@ html.sh-voice-speaking elevenlabs-convai {
   filter: brightness(1.02);
 }
 
+/* Gate orb when Google login is required */
+.sh-voice-gate {
+  position: fixed;
+  right: 1rem;
+  bottom: 1.1rem;
+  z-index: 44;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.35rem 0.85rem 0.35rem 0.35rem;
+  border: 0;
+  border-radius: 999px;
+  background: #111;
+  color: #f6f1e8;
+  font: 650 0.78rem/1.1 "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.02em;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+.sh-voice-gate img {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+.sh-voice-gate:focus-visible {
+  outline: 2px solid #d4a017;
+  outline-offset: 3px;
+}
+
 @media (max-width: 899px) {
   elevenlabs-convai {
     bottom: calc(5.2rem + env(safe-area-inset-bottom)) !important;
+  }
+  .sh-voice-gate {
+    bottom: calc(5.2rem + env(safe-area-inset-bottom));
   }
 }
 

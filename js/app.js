@@ -1411,12 +1411,20 @@
     document.addEventListener("sh:open-cart", function () {
       openDrawer("cart");
     });
-    document.addEventListener("sh:need-google", function () {
-      demandGoogle(tr(
-        "Para pedir con Snack necesitas estar logueado. La carta la puedes seguir viendo.",
-        "To order with Snack you need to be signed in. You can keep browsing the menu.",
-        "Pour commander avec Snack, il faut être connecté. Tu peux continuer à lire la carte."
-      ));
+    document.addEventListener("sh:need-google", function (event) {
+      var why = event && event.detail && event.detail.reason;
+      var copy = why === "voice" || why === "ask"
+        ? tr(
+          "Para hablar con Snack necesitas entrar con Google.",
+          "To talk with Snack you need to sign in with Google.",
+          "Pour parler avec Snack, il faut te connecter avec Google."
+        )
+        : tr(
+          "Para pedir con Snack necesitas estar logueado. La carta la puedes seguir viendo.",
+          "To order with Snack you need to be signed in. You can keep browsing the menu.",
+          "Pour commander avec Snack, il faut être connecté. Tu peux continuer à lire la carte."
+        );
+      demandGoogle(copy, { open: true });
     });
     var hintGo = document.getElementById("login-hint-go");
     var hintX = document.getElementById("login-hint-x");

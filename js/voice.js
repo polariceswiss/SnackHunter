@@ -3,6 +3,7 @@
 
   var AGENT_ID = "agent_0201m882mk8xf57sqc05ee2k7mz9";
   var widgetEl = null;
+  var gateEl = null;
 
   function parseItems(raw) {
     if (!raw) return [];
@@ -17,6 +18,33 @@
     }
     if (raw.items) return parseItems(raw.items);
     return [];
+  }
+
+  function googleClientId() {
+    try {
+      var cfg = typeof SH !== "undefined" && typeof SH.settings === "function" ? SH.settings() : {};
+      return String(
+        (cfg && cfg.googleClientId) ||
+        (SH.HOUSE && SH.HOUSE.googleClientId) ||
+        ""
+      ).trim();
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function isGoogleIn() {
+    return !!(window.SH && typeof SH.requireGoogle === "function" && SH.requireGoogle());
+  }
+
+  function mustLoginToTalk() {
+    return !!googleClientId() && !isGoogleIn();
+  }
+
+  function demandLogin() {
+    document.dispatchEvent(new CustomEvent("sh:need-google", {
+      detail: { reason: "voice" }
+    }));
   }
 
   function guestName() {
@@ -60,13 +88,23 @@
   }
 
   function googleBlocked() {
-    if (!window.SH || typeof SH.requireGoogle !== "function") return false;
-    var cfg = typeof SH.settings === "function" ? SH.settings() : {};
-    var client = (cfg.googleClientId || (SH.HOUSE && SH.HOUSE.googleClientId) || "").trim();
-    if (!client) return false;
-    if (SH.requireGoogle()) return false;
-    document.dispatchEvent(new CustomEvent("sh:need-google"));
+    if (!mustLoginToTalk()) return false;
+    demandLogin();
     return true;
+  }
+
+  function killCall(target) {
+    var el = target || widgetEl || document.querySelector("elevenlabs-convai");
+    if (!el) return;
+    try {
+      if (typeof el.endSession === "function") el.endSession();
+    } catch (e) {}
+    try {
+      if (typeof el.shadowRoot !== "undefined" && el.shadowRoot) {
+        var endBtn = el.shadowRoot.querySelector('[aria-label*="End"], [aria-label*="Hang"], button[class*="end"]');
+        if (endBtn) endBtn.click();
+      }
+    } catch (e) {}
   }
 
   function openCartWithItems(parameters) {
@@ -205,17 +243,59 @@
   );
 
   function wireCall(event) {
+    if (mustLoginToTalk()) {
+      try {
+        if (event.cancelable) event.preventDefault();
+        event.stopImmediatePropagation();
+      } catch (e) {}
+      demandLogin();
+      setTimeout(function () { killCall(event.target); }, 0);
+      setTimeout(function () { killCall(event.target); }, 400);
+      return;
+    }
     var detail = event.detail || {};
     var config = detail.config || (detail.config = {});
     config.clientTools = Object.assign({}, config.clientTools, clientTools());
     var vars = dynamicVars();
     config.dynamicVariables = Object.assign({}, config.dynamicVariables || {}, vars);
-    // Newer widget shapes
     config.dynamic_variables = Object.assign({}, config.dynamic_variables || {}, vars);
     applyDynamicVars(widgetEl || event.target);
   }
 
-  window.addEventListener("elevenlabs-convai:call", wireCall);
+  window.addEventListener("elevenlabs-convai:call", wireCall, true);
+
+  function removeGate() {
+    if (gateEl && gateEl.parentNode) gateEl.parentNode.removeChild(gateEl);
+    gateEl = null;
+  }
+
+  function removeWidget() {
+    var nodes = document.querySelectorAll("elevenlabs-convai");
+    nodes.forEach(function (node) {
+      try { killCall(node); } catch (e) {}
+      if (node.parentNode) node.parentNode.removeChild(node);
+    });
+    widgetEl = null;
+  }
+
+  function mountGate() {
+    if (gateEl && document.body.contains(gateEl)) return;
+    removeGate();
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.id = "sh-voice-gate";
+    btn.className = "sh-voice-gate";
+    btn.setAttribute("aria-label", "Sign in with Google to talk to Snack AI");
+    btn.innerHTML =
+      '<img src="assets/logo-circle-512.png" alt="" width="52" height="52">' +
+      "<span>Entrar para hablar</span>";
+    btn.addEventListener("click", function (event) {
+      event.preventDefault();
+      demandLogin();
+    });
+    document.body.appendChild(btn);
+    gateEl = btn;
+  }
 
   function mountWidget() {
     if (document.querySelector("elevenlabs-convai")) {
@@ -235,8 +315,20 @@
     widgetEl = el;
   }
 
+  function syncVoiceAccess() {
+    document.documentElement.classList.toggle("sh-authed", isGoogleIn());
+    if (mustLoginToTalk()) {
+      removeWidget();
+      mountGate();
+      return;
+    }
+    removeGate();
+    mountWidget();
+  }
+
   function refreshGuestOnWidget() {
     applyDynamicVars(widgetEl || document.querySelector("elevenlabs-convai"));
+    syncVoiceAccess();
   }
 
   document.addEventListener("sh:profile", refreshGuestOnWidget);
@@ -244,9 +336,15 @@
     if (event.key === "sh.profile") refreshGuestOnWidget();
   });
 
+  function boot() {
+    // Wait a tick so house.js settings / profile are ready.
+    setTimeout(syncVoiceAccess, 0);
+    setTimeout(syncVoiceAccess, 400);
+  }
+
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", mountWidget);
+    document.addEventListener("DOMContentLoaded", boot);
   } else {
-    mountWidget();
+    boot();
   }
 })();

@@ -737,10 +737,30 @@
     bubble(reply(clean), "house");
   }
 
+  function mustLoginToAsk() {
+    try {
+      if (!window.SH || typeof SH.requireGoogle !== "function") return false;
+      var cfg = typeof SH.settings === "function" ? SH.settings() : {};
+      var client = String((cfg && cfg.googleClientId) || (SH.HOUSE && SH.HOUSE.googleClientId) || "").trim();
+      if (!client) return false;
+      return !SH.requireGoogle();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function demandLogin() {
+    document.dispatchEvent(new CustomEvent("sh:need-google", { detail: { reason: "ask" } }));
+  }
+
   function setOpen(on) {
     var panel = document.getElementById("ask-panel");
     var btn = document.getElementById("ask-open");
     if (!panel) return;
+    if (on && mustLoginToAsk()) {
+      demandLogin();
+      return;
+    }
     panel.hidden = !on;
     if (btn) btn.setAttribute("aria-expanded", on ? "true" : "false");
     if (on) {
@@ -760,6 +780,10 @@
     document.getElementById("ask-x").addEventListener("click", function () { setOpen(false); });
     document.getElementById("ask-form").addEventListener("submit", function (event) {
       event.preventDefault();
+      if (mustLoginToAsk()) {
+        demandLogin();
+        return;
+      }
       var input = document.getElementById("ask-input");
       ask(input.value);
       input.value = "";
