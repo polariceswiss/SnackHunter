@@ -335,6 +335,32 @@ input {
 .chat-bubble.is-crew { border-color: rgba(90,150,110,0.4); background: rgba(90,150,110,0.08); }
 .chat-bubble b { display: block; font-size: 0.68rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--mustard); margin-bottom: 0.2rem; }
 .chat-bubble p { margin: 0; }
+.chat-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.55rem 1rem 0.75rem;
+  border-top: 1px solid rgba(243, 238, 230, 0.1);
+  max-height: 9.5rem;
+  overflow: auto;
+}
+.chat-chip {
+  border: 1px solid rgba(224, 168, 74, 0.4);
+  background: rgba(224, 168, 74, 0.1);
+  color: #e8d0a0;
+  border-radius: 999px;
+  padding: 0.4rem 0.7rem;
+  font: 600 0.72rem var(--sans);
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  text-align: left;
+  line-height: 1.25;
+}
+.chat-chip:hover {
+  border-color: rgba(224, 168, 74, 0.85);
+  background: rgba(224, 168, 74, 0.2);
+  color: var(--paper);
+}
 .chat-form { display: grid; grid-template-columns: 1fr auto; gap: 0.4rem; padding: 0.8rem 1rem 1rem; border-top: 1px solid rgba(243,238,230,0.1); }
 .chat-form input { font-size: 1rem; }
 

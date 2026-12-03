@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/cocina.css?v=16">
+  <link rel="stylesheet" href="css/cocina.css?v=17">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -82,8 +82,17 @@
       </form>
     </div>
 
+    <nav class="desk-tabs" id="cocina-tabs" role="tablist" aria-label="Vistas de cocina">
+      <button type="button" class="desk-tab is-on" role="tab" aria-selected="true" data-view="cola">
+        Cola <span id="tab-cola-count" class="tab-count">0</span>
+      </button>
+      <button type="button" class="desk-tab" role="tab" aria-selected="false" data-view="pendientes">
+        Pendientes por recoger <span id="tab-pend-count" class="tab-count">0</span>
+      </button>
+    </nav>
+
     <div class="desk-grid">
-      <section class="rail-wrap">
+      <section class="rail-wrap" id="view-cola" data-view-panel="cola">
         <div class="rail-head">
           <p class="kicker">Cola de plancha</p>
           <p id="print-hint" class="print-hint" hidden></p>
@@ -92,7 +101,20 @@
         <p id="empty" class="empty">
           <span class="empty-kicker">Kitchen Crew</span>
           <span class="empty-title">Cola en espera</span>
-          <span class="empty-sub">Entran arriba · Preparar → Listo · salen por arriba al cerrar caja</span>
+          <span class="empty-sub">Preparar → Listo mueve el pedido a Pendientes por recoger</span>
+        </p>
+      </section>
+
+      <section class="rail-wrap" id="view-pendientes" data-view-panel="pendientes" hidden>
+        <div class="rail-head">
+          <p class="kicker">Esperando caja</p>
+          <p class="print-hint">Listos · pendientes de recoger / entregar</p>
+        </div>
+        <div id="pending-rail" class="rail rail-stack" aria-live="polite"></div>
+        <p id="pending-empty" class="empty">
+          <span class="empty-kicker">Pendientes</span>
+          <span class="empty-title">Nada por recoger</span>
+          <span class="empty-sub">Cuando marques Listo, el pedido aparece aquí hasta que caja lo cierre</span>
         </p>
       </section>
 
@@ -100,13 +122,14 @@
         <header class="chat-head">
           <div>
             <p class="kicker">Línea interna</p>
-            <h2>Kitchen Crew</h2>
+            <h2>Snack bot</h2>
           </div>
           <button id="chat-close" class="ghost-btn" type="button">Cerrar</button>
         </header>
         <div id="chat-log" class="chat-log"></div>
+        <div id="chat-presets" class="chat-presets" aria-label="Mensajes rápidos"></div>
         <form id="chat-form" class="chat-form">
-          <input id="chat-text" maxlength="500" placeholder="Mensaje a The Big Boss…" autocomplete="off">
+          <input id="chat-text" maxlength="500" placeholder="O escribe a The Big Boss…" autocomplete="off">
           <button type="submit">Enviar</button>
         </form>
       </aside>
@@ -213,6 +236,6 @@
 
   <iframe id="print-frame" class="print-frame" title="ticket"></iframe>
   <script src="js/house.js?v=41"></script>
-  <script src="js/cocina.js?v=19"></script>
+  <script src="js/cocina.js?v=20"></script>
 </body>
 </html>

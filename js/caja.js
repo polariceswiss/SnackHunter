@@ -48,6 +48,18 @@
   var chatSeen = 0;
   var chatUnread = 0;
   var ROLE = "boss";
+  var BOSS_PRESETS = [
+    "Pedido nuevo · revisa cola",
+    "Cliente en mostrador",
+    "¿Cuánto falta?",
+    "Prioriza este pedido",
+    "Cancelado · no prepares",
+    "Pago confirmado · adelante",
+    "Carrito saliendo",
+    "OK · recibido",
+    "Imprime de nuevo",
+    "Gracias"
+  ];
   var expanded = {};
   var allOrders = [];
   var ledgerRange = "day";
@@ -116,6 +128,14 @@
     return !!(panel && !panel.hidden);
   }
 
+  function paintChatPresets() {
+    var box = document.getElementById("chat-presets");
+    if (!box) return;
+    box.innerHTML = BOSS_PRESETS.map(function (text) {
+      return '<button type="button" class="chat-chip" data-preset="' + escapeHtml(text) + '">' + escapeHtml(text) + "</button>";
+    }).join("");
+  }
+
   function setChatOpen(open) {
     var panel = document.getElementById("chat");
     var fab = document.getElementById("chat-fab");
@@ -124,6 +144,7 @@
     if (open) {
       chatUnread = 0;
       paintChatBadge();
+      paintChatPresets();
       refreshChat();
       setTimeout(function () {
         var input = document.getElementById("chat-text");
@@ -1206,6 +1227,14 @@
     input.value = "";
     sendChat(text);
   });
+  var chatPresetsBox = document.getElementById("chat-presets");
+  if (chatPresetsBox) {
+    chatPresetsBox.addEventListener("click", function (event) {
+      var chip = event.target.closest("[data-preset]");
+      if (!chip) return;
+      sendChat(chip.getAttribute("data-preset"));
+    });
+  }
 
   var calPrev = document.getElementById("cal-prev");
   var calNext = document.getElementById("cal-next");
