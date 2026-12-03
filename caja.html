@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=8">
+  <link rel="stylesheet" href="css/caja.css?v=9">
 </head>
 <body>
   <main id="lock">
@@ -54,6 +54,17 @@
             <article class="stat"><b id="stat-notes">0</b><span>Con notas</span></article>
           </div>
           <div id="dash-queue" class="dash-queue"></div>
+          <div class="sim-panel">
+            <p class="kicker">Simulaciones</p>
+            <p class="sim-lede">Envía ventas de prueba a cocina para ver flash, cola y animaciones. Márcalas y bórralas cuando termines.</p>
+            <div class="sim-actions">
+              <button type="button" id="sim-flash">Pedido nuevo (flash)</button>
+              <button type="button" id="sim-extras">Con extras / notas</button>
+              <button type="button" id="sim-burst">Ráfaga ×3</button>
+              <button type="button" id="sim-clear" class="ghost">Borrar pruebas</button>
+            </div>
+            <p id="sim-note" class="sim-note"></p>
+          </div>
         </section>
         <section class="board">
           <div>
@@ -141,7 +152,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=30"></script>
-  <script src="js/caja.js?v=14"></script>
+  <script src="js/house.js?v=33"></script>
+  <script src="js/caja.js?v=15"></script>
 </body>
 </html>

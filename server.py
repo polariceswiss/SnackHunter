@@ -691,11 +691,41 @@ class Handler(SimpleHTTPRequestHandler):
             "pay": order.get("pay") if order.get("pay") in PAYS else "efectivo",
             "paid": bool(order.get("paid")),
             "status": "nueva",
+            "test": bool(order.get("test")),
             "sub": num("sub", 500000),
             "fee": num("fee", 10000),
             "tax": num("tax", 100000),
             "total": num("total", 600000),
         }
+
+    def do_DELETE(self):
+        path = urlparse(self.path).path
+        if not self._pin_ok():
+            self._json(401, {"error": "clave"})
+            return
+        if path == "/api/orders/tests":
+            with LOCK:
+                before = self._read()
+                rows = [row for row in before if not row.get("test")]
+                removed = len(before) - len(rows)
+                self._write(rows)
+            _notify_orders()
+            self._json(200, {"ok": True, "removed": removed})
+            return
+        prefix = "/api/orders/"
+        if not path.startswith(prefix):
+            self.send_error(404)
+            return
+        oid = path[len(prefix):]
+        with LOCK:
+            before = self._read()
+            rows = [row for row in before if row.get("id") != oid]
+            if len(rows) == len(before):
+                self._json(404, {"error": "no está"})
+                return
+            self._write(rows)
+        _notify_orders()
+        self._json(200, {"ok": True, "id": oid})
 
     def _write_book(self, book):
         os.makedirs(os.path.dirname(BOOK), exist_ok=True)

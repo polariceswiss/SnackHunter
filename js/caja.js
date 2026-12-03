@@ -141,7 +141,99 @@
     }[order.status] || [];
     return next.map(function (step) {
       return '<button type="button" data-status="' + step[0] + '" data-id="' + order.id + '">' + step[1] + "</button>";
-    }).join("") + '<button class="ghost" type="button" data-paid="' + (order.paid ? "0" : "1") + '" data-id="' + order.id + '">' + (order.paid ? "Pagado" : "Marcar pagado") + "</button>";
+    }).join("") +
+      '<button class="ghost" type="button" data-paid="' + (order.paid ? "0" : "1") + '" data-id="' + order.id + '">' + (order.paid ? "Pagado" : "Marcar pagado") + "</button>" +
+      (order.test ? '<button class="ghost danger" type="button" data-del="' + order.id + '">Borrar prueba</button>' : "");
+  }
+
+  function simNote(text) {
+    var node = document.getElementById("sim-note");
+    if (node) node.textContent = text || "";
+  }
+
+  function buildTestOrder(kind) {
+    var id = typeof SH.newTestId === "function" ? SH.newTestId() : ("SH-T" + Math.floor(1000 + Math.random() * 9000));
+    var guests = ["Alex Test", "María Sim", "Luis Demo", "Ana Prueba"];
+    var guest = guests[Math.floor(Math.random() * guests.length)];
+    var packs = {
+      flash: {
+        items: [{ id: "cubano", name: "El cubano", qty: 1, note: "", cents: 1300 }],
+        sub: 1300, tax: 91, total: 1391
+      },
+      extras: {
+        items: [
+          { id: "bistec", name: "Pan con bistec", qty: 1, note: "+queso, sin cebolla", cents: 1550 },
+          { id: "jugo-mango", name: "Jugo de mango", qty: 1, note: "", cents: 500 }
+        ],
+        sub: 2050, tax: 144, total: 2194
+      },
+      multi: {
+        items: [
+          { id: "pollo", name: "Sándwich de pollo", qty: 1, note: "bien tostado", cents: 1300 },
+          { id: "cortadito", name: "Cortadito", qty: 2, note: "", cents: 400 },
+          { id: "croqueta-fritas", name: "Pan con croqueta y papas", qty: 1, note: "", cents: 800 }
+        ],
+        sub: 2500, tax: 175, total: 2675
+      }
+    };
+    var pack = packs[kind] || packs.flash;
+    return {
+      id: id,
+      created: new Date().toISOString(),
+      items: pack.items,
+      service: "recoger",
+      drop: null,
+      miles: 0,
+      eta: HOUSE.prepMin || 18,
+      guest: { name: guest, phone: "7865550199", google: false },
+      pay: "efectivo",
+      paid: true,
+      status: "nueva",
+      test: true,
+      sub: pack.sub,
+      fee: 0,
+      tax: pack.tax,
+      total: pack.total
+    };
+  }
+
+  function sendSim(kind) {
+    var order = buildTestOrder(kind);
+    return SH.postOrder(order).then(function () {
+      simNote("Enviado a cocina: " + order.id + " · " + ((order.guest && order.guest.name) || "test"));
+      toast("Prueba " + order.id + " → cocina", "prep");
+      return refresh();
+    });
+  }
+
+  function sendBurst() {
+    var kinds = ["flash", "extras", "multi"];
+    var chain = Promise.resolve();
+    kinds.forEach(function (kind, i) {
+      chain = chain.then(function () {
+        return new Promise(function (resolve) {
+          setTimeout(function () {
+            sendSim(kind).then(resolve);
+          }, i * 900);
+        });
+      });
+    });
+    return chain.then(function () {
+      simNote("Ráfaga enviada. Abre Kitchen Crew para ver flash y cola.");
+    });
+  }
+
+  function clearSims() {
+    if (!window.confirm("¿Borrar todos los pedidos de prueba del historial?")) return;
+    var clear = typeof SH.clearTestOrders === "function"
+      ? SH.clearTestOrders()
+      : Promise.resolve();
+    return clear.then(function (res) {
+      var n = res && typeof res.removed === "number" ? res.removed : "";
+      simNote(n !== "" ? ("Pruebas borradas: " + n) : "Pruebas borradas del historial.");
+      toast("Historial de pruebas limpio", "ok");
+      return refresh();
+    });
   }
 
   function when(order) {
@@ -239,11 +331,13 @@
     }
     return (
       '<article class="ticket' + (open ? " is-open" : "") + (order.paid ? " is-paid" : "") +
+        (order.test ? " is-test" : "") +
         (order.kitchenResult === "notes" ? " has-notes" : "") +
         '" data-order="' + escapeHtml(order.id) + '" style="--delay:' + delay + 'ms">' +
         '<button type="button" class="ticket-hit" data-expand="' + escapeHtml(order.id) + '" aria-expanded="' + (open ? "true" : "false") + '">' +
           '<div class="ticket-rail">' +
             '<span class="ticket-id">' + escapeHtml(order.id) + "</span>" +
+            (order.test ? '<span class="badge badge-test">Prueba</span>' : "") +
             '<span class="badge status-' + escapeHtml(order.status || "") + '">' + escapeHtml(statusLabel(order)) + "</span>" +
             (order.paid ? '<span class="badge badge-paid">Pagado</span>' : '<span class="badge badge-wait">Por cobrar</span>') +
             (order.kitchenResult === "notes" ? '<span class="badge badge-notes">Notas</span>' : "") +
@@ -580,6 +674,11 @@
       }
       return;
     }
+    var del = event.target.closest("button[data-del]");
+    if (del) {
+      SH.deleteOrder(del.getAttribute("data-del")).then(refresh);
+      return;
+    }
     var btn = event.target.closest("button[data-id]");
     if (!btn) return;
     var id = btn.getAttribute("data-id");
@@ -651,6 +750,15 @@
     input.value = "";
     sendChat(text);
   });
+
+  var simFlash = document.getElementById("sim-flash");
+  var simExtras = document.getElementById("sim-extras");
+  var simBurst = document.getElementById("sim-burst");
+  var simClear = document.getElementById("sim-clear");
+  if (simFlash) simFlash.addEventListener("click", function () { sendSim("flash"); });
+  if (simExtras) simExtras.addEventListener("click", function () { sendSim("extras"); });
+  if (simBurst) simBurst.addEventListener("click", sendBurst);
+  if (simClear) simClear.addEventListener("click", clearSims);
 
   if (sessionStorage.getItem("sh.caja") === "1" && sessionStorage.getItem("sh.cajaPin")) openDesk();
   setInterval(function () {

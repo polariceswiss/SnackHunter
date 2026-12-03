@@ -211,6 +211,57 @@ input {
   gap: 0.65rem;
   margin-bottom: 0.6rem;
 }
+.sim-panel {
+  margin: 0.9rem 0 1.1rem;
+  padding: 0.95rem 1rem;
+  border-radius: 1rem;
+  border: 1px dashed rgba(224, 168, 74, 0.4);
+  background: rgba(224, 168, 74, 0.06);
+}
+.sim-lede {
+  margin: 0.35rem 0 0.7rem;
+  color: rgba(243, 238, 230, 0.68);
+  font-size: 0.9rem;
+  max-width: 40rem;
+}
+.sim-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+.sim-actions button {
+  border: 1px solid rgba(224, 168, 74, 0.45);
+  background: rgba(0, 0, 0, 0.28);
+  color: #f3eee6;
+  border-radius: 0.75rem;
+  padding: 0.5rem 0.8rem;
+  font: 600 0.82rem inherit;
+  cursor: pointer;
+}
+.sim-actions button:hover { border-color: rgba(224, 168, 74, 0.85); }
+.sim-actions .ghost {
+  border-style: dashed;
+  color: #f0a090;
+  border-color: rgba(200, 80, 60, 0.45);
+}
+.sim-note {
+  margin: 0.55rem 0 0;
+  min-height: 1.1em;
+  font-size: 0.82rem;
+  color: #e0c07a;
+}
+.badge-test {
+  background: rgba(224, 168, 74, 0.2);
+  color: #e0c07a;
+  border: 1px solid rgba(224, 168, 74, 0.45);
+}
+.ticket.is-test {
+  outline: 1px dashed rgba(224, 168, 74, 0.35);
+}
+.ticket .danger {
+  color: #f0a090;
+  border-color: rgba(200, 80, 60, 0.45);
+}
 .dash-card {
   border-radius: 1rem;
   padding: 0.85rem 0.9rem;

@@ -1161,6 +1161,35 @@
     return "SH-" + n;
   }
 
+  function newTestId() {
+    var n = Math.floor(1000 + Math.random() * 9000);
+    return "SH-T" + n;
+  }
+
+  function deleteOrder(id) {
+    var all = localOrders().filter(function (order) { return order.id !== id; });
+    write("sh.orders", all);
+    return fetch("/api/orders/" + encodeURIComponent(id), {
+      method: "DELETE",
+      headers: { "X-House-Pin": String(staffPin()) }
+    }).then(function (res) {
+      if (res && res.ok) return res.json().catch(function () { return { ok: true }; });
+      return { ok: true, local: true };
+    }).catch(function () { return { ok: true, local: true }; });
+  }
+
+  function clearTestOrders() {
+    var all = localOrders().filter(function (order) { return !order.test; });
+    write("sh.orders", all);
+    return fetch("/api/orders/tests", {
+      method: "DELETE",
+      headers: { "X-House-Pin": String(staffPin()) }
+    }).then(function (res) {
+      if (res && res.ok) return res.json().catch(function () { return { ok: true }; });
+      return { ok: true, local: true };
+    }).catch(function () { return { ok: true, local: true }; });
+  }
+
   function pullBook() {
     return fetch("/api/book").then(function (res) {
       if (!res.ok) throw new Error("no");
@@ -1275,6 +1304,9 @@
     refreshMine: refreshMine,
     patchOrder: patchOrder,
     newId: newId,
+    newTestId: newTestId,
+    deleteOrder: deleteOrder,
+    clearTestOrders: clearTestOrders,
     pullBook: pullBook,
     pushBook: pushBook,
     onHouseChange: onHouseChange,

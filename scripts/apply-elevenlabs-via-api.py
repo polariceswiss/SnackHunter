@@ -97,6 +97,7 @@ def main():
         "Welcome to Snack Hunter Cafeteria{{user_name}}. "
         "Would you like Spanish, or keep going in English?"
     )
+    VOICE_ID = "PkXdd1CtcEwYvEaKpJSR"
     payload = {
         "conversation_config": {
             "agent": {
@@ -112,6 +113,9 @@ def main():
                         "guest_first_name": ""
                     }
                 },
+            },
+            "tts": {
+                "voice_id": VOICE_ID,
             },
             "language_presets": {
                 "es": {
