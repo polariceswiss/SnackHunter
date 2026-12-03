@@ -2,6 +2,7 @@
   "use strict";
 
   var AGENT_ID = "agent_0201m882mk8xf57sqc05ee2k7mz9";
+  var widgetEl = null;
 
   function parseItems(raw) {
     if (!raw) return [];
@@ -16,6 +17,35 @@
     }
     if (raw.items) return parseItems(raw.items);
     return [];
+  }
+
+  function guestName() {
+    try {
+      var who = window.SH && typeof SH.profile === "function" ? SH.profile() : null;
+      if (!who || !who.google) return "";
+      var raw = String(who.name || "").trim();
+      if (!raw) return "";
+      return raw.split(/\s+/)[0];
+    } catch (e) {
+      return "";
+    }
+  }
+
+  function dynamicVars() {
+    var name = guestName();
+    // first_message is: Welcome to Snack Hunter Cafeteria{{user_name}}. …
+    // so pass ", Maria" or "" (never invent a name).
+    return {
+      user_name: name ? (", " + name) : "",
+      guest_first_name: name || ""
+    };
+  }
+
+  function applyDynamicVars(el) {
+    if (!el) return;
+    try {
+      el.setAttribute("dynamic-variables", JSON.stringify(dynamicVars()));
+    } catch (e) {}
   }
 
   function googleBlocked() {
@@ -141,21 +171,41 @@
     var detail = event.detail || {};
     var config = detail.config || (detail.config = {});
     config.clientTools = Object.assign({}, config.clientTools, clientTools());
+    var vars = dynamicVars();
+    config.dynamicVariables = Object.assign({}, config.dynamicVariables || {}, vars);
+    // Newer widget shapes
+    config.dynamic_variables = Object.assign({}, config.dynamic_variables || {}, vars);
+    applyDynamicVars(widgetEl || event.target);
   }
 
   window.addEventListener("elevenlabs-convai:call", wireCall);
 
   function mountWidget() {
-    if (document.querySelector("elevenlabs-convai")) return;
+    if (document.querySelector("elevenlabs-convai")) {
+      widgetEl = document.querySelector("elevenlabs-convai");
+      applyDynamicVars(widgetEl);
+      return;
+    }
     var el = document.createElement("elevenlabs-convai");
     el.setAttribute("agent-id", AGENT_ID);
     el.setAttribute("variant", "compact");
     el.setAttribute("action-text", "Order with Snack AI");
     el.setAttribute("avatar-image-url", "assets/logo-circle-512.png");
+    applyDynamicVars(el);
     el.className = "sh-voice-orb";
     el.addEventListener("elevenlabs-convai:call", wireCall);
     document.body.appendChild(el);
+    widgetEl = el;
   }
+
+  function refreshGuestOnWidget() {
+    applyDynamicVars(widgetEl || document.querySelector("elevenlabs-convai"));
+  }
+
+  document.addEventListener("sh:profile", refreshGuestOnWidget);
+  window.addEventListener("storage", function (event) {
+    if (event.key === "sh.profile") refreshGuestOnWidget();
+  });
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", mountWidget);

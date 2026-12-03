@@ -90,16 +90,39 @@ def main():
     )
     print("kb", st)
 
-    # Soft-timeout off + prompt patch on the agent branch.
+    # first_message uses {{user_name}} from the page (Google first name) or empty.
+    # Spanish language_presets first_message MUST be empty — otherwise language_detection
+    # re-plays a second opener ("¿Qué se te antoja…") right after the LLM ack.
+    first_en = (
+        "Welcome to Snack Hunter Cafeteria{{user_name}}. "
+        "Would you like Spanish, or keep going in English?"
+    )
     payload = {
         "conversation_config": {
             "agent": {
                 "prompt": {
                     "prompt": prompt
                 },
-                "first_message": "Welcome to Snack Hunter Cafeteria. Would you like Spanish, or keep going in English?",
+                "first_message": first_en,
                 "language": "en",
                 "disable_first_message_interruptions": True,
+                "dynamic_variables": {
+                    "dynamic_variable_placeholders": {
+                        "user_name": "",
+                        "guest_first_name": ""
+                    }
+                },
+            },
+            "language_presets": {
+                "es": {
+                    "overrides": {
+                        "agent": {
+                            # Empty on purpose: avoid double start after switching to Spanish.
+                            "first_message": "",
+                            "language": "es",
+                        }
+                    }
+                }
             },
             "turn": {
                 "turn_eagerness": "normal",
