@@ -8,14 +8,16 @@
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,600;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/cocina.css?v=2">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/cocina.css?v=3">
 </head>
 <body>
+  <div class="atmosphere" aria-hidden="true"></div>
+
   <main id="lock" class="lock">
     <p class="kicker">Snack Hunter · cocina</p>
     <h1>La plancha.</h1>
-    <p class="lede">Misma clave de la caja. Esta pantalla es solo para la cocina.</p>
+    <p class="lede">Misma clave de la caja. Esta pantalla es solo para la cocina — pedidos pagados, fila e impresora de comandas.</p>
     <form id="pin-form">
       <label>Clave
         <input id="pin" inputmode="numeric" autocomplete="off" maxlength="8" autofocus>
@@ -27,31 +29,144 @@
 
   <div id="desk" class="desk" hidden>
     <header class="bar">
-      <strong>Cocina</strong>
-      <span id="clock"></span>
-      <label class="auto-print"><input id="auto-print" type="checkbox" checked> Imprimir al llegar</label>
-      <button id="out" type="button">Cerrar</button>
+      <div class="brand">
+        <strong>Cocina</strong>
+        <span id="queue-count" class="queue-count">0 en fila</span>
+      </div>
+      <span id="clock" class="clock"></span>
+      <button id="print-chip" class="print-chip" type="button" title="Configurar impresora">
+        <span class="dot" id="print-dot"></span>
+        <span id="print-label">Impresora</span>
+      </button>
+      <button id="settings-btn" class="ghost-btn" type="button">Impresoras</button>
+      <button id="out" class="ghost-btn" type="button">Cerrar</button>
     </header>
 
     <section id="flash" class="flash" hidden aria-live="assertive">
-      <p class="flash-kicker">Orden nueva</p>
-      <h2 id="flash-name"></h2>
-      <p id="flash-meta" class="flash-meta"></p>
-      <ol id="flash-items" class="flash-items"></ol>
-      <p id="flash-total" class="flash-total"></p>
-      <button id="flash-ack" type="button">A la plancha</button>
+      <div class="flash-panel">
+        <p class="flash-kicker">Orden nueva</p>
+        <h2 id="flash-name"></h2>
+        <p id="flash-meta" class="flash-meta"></p>
+        <ol id="flash-items" class="flash-items"></ol>
+        <p id="flash-total" class="flash-total"></p>
+        <div class="flash-actions">
+          <button id="flash-print" class="ghost-btn" type="button">Imprimir comanda</button>
+          <button id="flash-ack" type="button">A la plancha</button>
+        </div>
+      </div>
     </section>
 
     <section class="rail-wrap">
-      <p class="kicker">En fila · por llegada</p>
+      <div class="rail-head">
+        <p class="kicker">En fila · por llegada</p>
+        <p id="print-hint" class="print-hint"></p>
+      </div>
       <div id="rail" class="rail" aria-live="polite"></div>
-      <p id="empty" class="empty">Nada en la plancha. Cuando paguen y dejen el pedido, aparece aquí.</p>
+      <p id="empty" class="empty">La plancha espera. Cuando el pedido quede pagado, aparece aquí a pantalla completa y en la fila.</p>
     </section>
   </div>
+
+  <aside id="settings" class="settings" hidden>
+    <div class="settings-sheet">
+      <header class="settings-head">
+        <div>
+          <p class="kicker">Impresión de comandas</p>
+          <h2>Ellos eligen la impresora.</h2>
+        </div>
+        <button id="settings-close" class="ghost-btn" type="button">Listo</button>
+      </header>
+
+      <p class="settings-lede">Configura en esta PC de cocina. Sirve para tiquetadoras térmicas de comanda, impresoras USB, Wi‑Fi, Ethernet o la del sistema Windows/macOS.</p>
+
+      <fieldset class="tech-grid" id="tech-grid">
+        <legend>Tecnología</legend>
+        <label class="tech-card">
+          <input type="radio" name="tech" value="browser" checked>
+          <span class="tech-title">Sistema / diálogo</span>
+          <span class="tech-desc">Windows, macOS o Chrome eligen la impresora — USB, Wi‑Fi o la tiquetadora instalada como impresora.</span>
+        </label>
+        <label class="tech-card">
+          <input type="radio" name="tech" value="network">
+          <span class="tech-title">Térmica de red · ESC/POS</span>
+          <span class="tech-desc">Epson, Star, Rongta, Xprinter… por IP en el puerto 9100. La comanda sale cruda a la máquina.</span>
+        </label>
+        <label class="tech-card">
+          <input type="radio" name="tech" value="serial">
+          <span class="tech-title">USB · Web Serial</span>
+          <span class="tech-desc">Cable USB a la tiquetadora (Chrome). Elige el puerto una vez y queda guardado en esta PC.</span>
+        </label>
+        <label class="tech-card">
+          <input type="radio" name="tech" value="none">
+          <span class="tech-title">Solo pantalla</span>
+          <span class="tech-desc">Sin impresión automática. Siempre puedes tocar Imprimir en cada ticket.</span>
+        </label>
+      </fieldset>
+
+      <div class="settings-grid">
+        <label>Ancho del ticket
+          <select id="paper-width">
+            <option value="58">58 mm · comanda estrecha</option>
+            <option value="80" selected>80 mm · ticket estándar</option>
+          </select>
+        </label>
+        <label>Copias
+          <input id="copies" type="number" min="1" max="5" value="1">
+        </label>
+        <label class="check-row">
+          <input id="auto-print" type="checkbox" checked>
+          Imprimir al llegar el pago
+        </label>
+        <label class="check-row">
+          <input id="auto-cut" type="checkbox" checked>
+          Corte automático (térmicas)
+        </label>
+        <label class="check-row">
+          <input id="beep" type="checkbox">
+          Beep en la tiquetadora
+        </label>
+      </div>
+
+      <div id="network-fields" class="network-fields" hidden>
+        <h3>Red · IP de la tiquetadora</h3>
+        <div class="settings-grid">
+          <label>Host / IP
+            <input id="net-host" placeholder="192.168.1.50" autocomplete="off">
+          </label>
+          <label>Puerto
+            <input id="net-port" type="number" min="1" max="65535" value="9100">
+          </label>
+        </div>
+        <p class="fine">Casi todas las térmicas de cocina escuchan en <strong>9100</strong> (raw). Debe estar en la misma red que esta PC.</p>
+      </div>
+
+      <div id="serial-fields" class="network-fields" hidden>
+        <h3>USB Serial</h3>
+        <p class="fine">Chrome o Edge. Conecta la tiquetadora, pulsa conectar y elige el dispositivo. Baud típico 9600 o 115200.</p>
+        <div class="settings-grid">
+          <label>Baud
+            <select id="baud">
+              <option value="9600" selected>9600</option>
+              <option value="19200">19200</option>
+              <option value="38400">38400</option>
+              <option value="115200">115200</option>
+            </select>
+          </label>
+          <button id="serial-connect" type="button">Conectar USB</button>
+        </div>
+        <p id="serial-status" class="fine"></p>
+      </div>
+
+      <div class="settings-actions">
+        <button id="save-print" type="button">Guardar en esta PC</button>
+        <button id="test-print" class="ghost-btn" type="button">Probar comanda</button>
+      </div>
+      <p id="settings-msg" class="settings-msg"></p>
+    </div>
+  </aside>
 
   <iframe id="print-frame" class="print-frame" title="ticket"></iframe>
 
   <script src="js/house.js?v=22"></script>
-  <script src="js/cocina.js?v=2"></script>
+  <script src="js/cocina.js?v=3"></script>
 </body>
 </html>

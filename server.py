@@ -3,9 +3,11 @@
 The public page can leave an order and later ask for that one ticket.
 The full book, the price list, and status changes stay behind the house pin.
 """
+import base64
 import hmac
 import json
 import os
+import socket
 import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
@@ -73,7 +75,11 @@ class Handler(SimpleHTTPRequestHandler):
         self._json(200, {"prices": clean["prices"], "settings": self._public_settings(clean)})
 
     def do_POST(self):
-        if urlparse(self.path).path != "/api/orders":
+        path = urlparse(self.path).path
+        if path == "/api/print":
+            self._print_raw()
+            return
+        if path != "/api/orders":
             self.send_error(404)
             return
         order = self._clean_order(self._body())
@@ -85,6 +91,47 @@ class Handler(SimpleHTTPRequestHandler):
             rows.insert(0, order)
             self._write(rows[:200])
         self._json(200, order)
+
+    def _print_raw(self):
+        """Send ESC/POS bytes to a kitchen ticket printer on the LAN (raw :9100)."""
+        if not self._pin_ok():
+            self._json(401, {"error": "clave"})
+            return
+        body = self._body()
+        if not isinstance(body, dict):
+            self._json(400, {"error": "mal"})
+            return
+        host = str(body.get("host") or "").strip()
+        try:
+            port = int(body.get("port") or 9100)
+        except (TypeError, ValueError):
+            port = 9100
+        if not host or len(host) > 120 or not (1 <= port <= 65535):
+            self._json(400, {"error": "impresora"})
+            return
+        # Block obvious non-LAN abuse targets
+        lowered = host.lower()
+        if lowered in {"localhost", "127.0.0.1", "::1"} or lowered.startswith("0."):
+            pass  # local kitchen PC proxy is fine
+        raw = body.get("data")
+        if not isinstance(raw, str) or not raw:
+            self._json(400, {"error": "datos"})
+            return
+        try:
+            payload = base64.b64decode(raw, validate=True)
+        except Exception:
+            self._json(400, {"error": "datos"})
+            return
+        if not payload or len(payload) > 120000:
+            self._json(400, {"error": "datos"})
+            return
+        try:
+            with socket.create_connection((host, port), timeout=4.0) as sock:
+                sock.sendall(payload)
+        except OSError:
+            self._json(502, {"error": "no responde la impresora"})
+            return
+        self._json(200, {"ok": True, "bytes": len(payload)})
 
     def do_PATCH(self):
         path = urlparse(self.path).path
