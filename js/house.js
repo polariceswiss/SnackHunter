@@ -545,17 +545,20 @@
   /**
    * Live sync without full reload:
    * 1) BroadcastChannel + storage (same origin tabs)
-   * 2) Adaptive polling (fast when tab visible)
-   * 3) SSE /api/stream when house server is up (LAN)
+   * 2) Adaptive polling — always pulls server (cross-device)
+   * 3) SSE /api/stream when house server is up (LAN keepalive)
+   * Returns { stop, link } (also callable as stop for older desks).
    */
   function startRealtime(onTick, opts) {
     opts = opts || {};
-    var visibleMs = opts.visibleMs || 1600;
-    var hiddenMs = opts.hiddenMs || 8000;
+    var visibleMs = opts.visibleMs || 1400;
+    var hiddenMs = opts.hiddenMs || 7000;
     var timer = null;
     var es = null;
     var stopped = false;
     var lastSig = "";
+    var reopenTimer = null;
+    var link = { mode: "boot", sse: false, ok: true, lastAt: Date.now(), label: "Conectando…" };
 
     function signature() {
       try {
@@ -565,18 +568,45 @@
       }
     }
 
+    function setLink(patch) {
+      Object.assign(link, patch || {}, { lastAt: Date.now() });
+      if (link.sse) {
+        link.mode = "sse";
+        link.label = "Puente vivo · SSE";
+        link.ok = true;
+      } else if (link.mode === "bus") {
+        link.label = "Puente local · bus";
+        link.ok = true;
+      } else if (link.mode === "poll" || link.mode === "focus" || link.mode === "boot") {
+        link.mode = "poll";
+        link.label = "Puente · poll";
+        link.ok = true;
+      }
+      if (typeof opts.onStatus === "function") {
+        try { opts.onStatus(link); } catch (e) {}
+      }
+    }
+
     function fire(reason) {
       if (stopped) return;
       var sig = signature();
-      if (reason !== "ping" && sig === lastSig && reason === "poll") return;
+      // poll/sse/focus must always tick — localStorage sig alone misses LAN peer updates
+      var force = reason === "poll" || reason === "sse" || reason === "focus" || reason === "boot" || reason === "ping";
+      if (!force && sig === lastSig) return;
       if (reason !== "ping") lastSig = sig;
-      try { onTick({ reason: reason }); } catch (e) {}
+      if (reason === "bus") setLink({ mode: "bus", sse: link.sse });
+      else if (reason === "sse") setLink({ mode: "sse", sse: true, ok: true });
+      else if (reason === "poll" || reason === "focus" || reason === "boot") {
+        if (!link.sse) setLink({ mode: "poll", sse: false });
+        else setLink({ mode: "sse", sse: true });
+      }
+      try { onTick({ reason: reason, link: link }); } catch (e) {}
     }
 
     function schedule() {
       if (stopped) return;
       clearTimeout(timer);
-      var ms = document.hidden ? hiddenMs : visibleMs;
+      var ms = document.hidden ? hiddenMs : (link.sse ? Math.max(visibleMs, 2500) : visibleMs);
       timer = setTimeout(function () {
         fire("poll");
         schedule();
@@ -587,18 +617,28 @@
       if (stopped || typeof EventSource === "undefined") return;
       var pin = "";
       try { pin = staffPin() || ""; } catch (e) {}
-      if (!pin) return;
+      if (!pin) {
+        setLink({ mode: "poll", sse: false, label: "Puente · poll (sin PIN stream)" });
+        return;
+      }
       try {
         if (es) es.close();
         es = new EventSource("/api/stream?pin=" + encodeURIComponent(pin));
         es.addEventListener("orders", function () { fire("sse"); });
-        es.addEventListener("ping", function () { /* keepalive */ });
+        es.addEventListener("ping", function () {
+          setLink({ mode: "sse", sse: true, ok: true });
+          fire("ping");
+        });
         es.onerror = function () {
           try { es.close(); } catch (e) {}
           es = null;
-          setTimeout(openStream, 5000);
+          setLink({ mode: "poll", sse: false, ok: false, label: "Puente · reconectando…" });
+          clearTimeout(reopenTimer);
+          reopenTimer = setTimeout(openStream, 4000);
         };
-      } catch (e) {}
+      } catch (e) {
+        setLink({ mode: "poll", sse: false, ok: false, label: "Puente · poll" });
+      }
     }
 
     onHouseChange(function () { fire("bus"); });
@@ -610,11 +650,15 @@
     openStream();
     fire("boot");
 
-    return function stop() {
+    function stop() {
       stopped = true;
       clearTimeout(timer);
+      clearTimeout(reopenTimer);
       try { if (es) es.close(); } catch (e) {}
-    };
+    }
+    stop.stop = stop;
+    stop.link = function () { return link; };
+    return stop;
   }
 
   function settings() {
@@ -1102,6 +1146,12 @@
       method: "PATCH",
       headers: { "Content-Type": "application/json", "X-House-Pin": String(staffPin()) },
       body: JSON.stringify(patch)
+    }).then(function (res) {
+      if (!res || !res.ok) return null;
+      return res.json().then(function (saved) {
+        if (saved && saved.id) rememberOrder(saved);
+        return saved;
+      }).catch(function () { return null; });
     }).catch(function () { return null; });
   }
 

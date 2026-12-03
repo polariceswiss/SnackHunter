@@ -23,6 +23,7 @@
   var ledgerRange = "day";
   var seenKitchen = {};
   var stopRealtime = null;
+  var realtimeHandle = null;
 
   function escapeHtml(value) {
     return String(value || "")
@@ -441,16 +442,46 @@
     return SH.loadOrders().then(paint);
   }
 
+  function paintLink(status) {
+    var chip = document.getElementById("link-chip");
+    var label = document.getElementById("link-label");
+    var st = status || (realtimeHandle && realtimeHandle.link && realtimeHandle.link()) || {};
+    if (label) label.textContent = st.label || "Puente";
+    if (!chip) return;
+    chip.classList.toggle("is-live", !!st.sse || st.mode === "bus");
+    chip.classList.toggle("is-poll", !st.sse && st.mode === "poll");
+    chip.classList.toggle("is-bad", st.ok === false);
+    chip.classList.remove("is-pulse");
+    void chip.offsetWidth;
+    chip.classList.add("is-pulse");
+    var dot = document.getElementById("live-dot");
+    if (dot) {
+      dot.textContent = st.sse ? "Live SSE" : (st.mode === "bus" ? "Live bus" : "Live");
+      dot.classList.toggle("is-blink", true);
+    }
+  }
+
   function armRealtime() {
     if (stopRealtime) return;
     if (typeof SH.startRealtime === "function") {
-      stopRealtime = SH.startRealtime(function () {
-        if (!document.getElementById("desk").hidden) refresh();
-      }, { visibleMs: 1500, hiddenMs: 7000 });
+      realtimeHandle = SH.startRealtime(function (meta) {
+        if (document.getElementById("desk").hidden) return;
+        if (meta && meta.reason === "ping") {
+          paintLink(meta.link);
+          return;
+        }
+        refresh().then(function () { paintLink(meta && meta.link); });
+      }, {
+        visibleMs: 1400,
+        hiddenMs: 7000,
+        onStatus: paintLink
+      });
+      stopRealtime = typeof realtimeHandle === "function" ? realtimeHandle : realtimeHandle.stop;
     } else if (typeof SH.onHouseChange === "function") {
       SH.onHouseChange(function () {
         if (!document.getElementById("desk").hidden) refresh();
       });
+      paintLink({ mode: "bus", label: "Puente local · bus", ok: true, sse: false });
     }
   }
 

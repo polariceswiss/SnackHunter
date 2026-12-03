@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=7">
+  <link rel="stylesheet" href="css/caja.css?v=8">
 </head>
 <body>
   <main id="lock">
@@ -33,6 +33,7 @@
     <header>
       <strong>The Big Boss</strong>
       <span id="live-dot" class="live-dot" title="Tiempo real">Live</span>
+      <span id="link-chip" class="link-chip" title="Puente caja ↔ cocina"><span class="link-dot" aria-hidden="true"></span><span id="link-label">Puente…</span></span>
       <a id="open-cocina" href="cocina.html" target="_blank" rel="noopener">Abrir Kitchen Crew</a>
       <button id="chat-toggle" type="button">Chat</button>
       <button id="out" type="button">Cerrar</button>
@@ -140,7 +141,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=29"></script>
-  <script src="js/caja.js?v=13"></script>
+  <script src="js/house.js?v=30"></script>
+  <script src="js/caja.js?v=14"></script>
 </body>
 </html>

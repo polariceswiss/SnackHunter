@@ -114,7 +114,6 @@ input {
   border-bottom: 1px solid rgba(243, 238, 230, 0.1);
 }
 .live-dot {
-  margin-right: auto;
   font-size: 0.68rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -126,6 +125,33 @@ input {
 .live-dot.is-blink {
   animation: live-pulse 0.7s ease;
 }
+.link-chip {
+  margin-right: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #cbb7a0;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  padding: 0.28rem 0.65rem;
+  background: rgba(0, 0, 0, 0.22);
+}
+.link-chip .link-dot {
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: #8a7a6a;
+}
+.link-chip.is-live { color: #9fd4ae; border-color: rgba(90, 150, 110, 0.45); }
+.link-chip.is-live .link-dot { background: #5fbf78; box-shadow: 0 0 0 3px rgba(95, 191, 120, 0.2); }
+.link-chip.is-poll { color: #e0c07a; border-color: rgba(224, 168, 74, 0.4); }
+.link-chip.is-poll .link-dot { background: #e0a84a; }
+.link-chip.is-bad { color: #f0a090; border-color: rgba(200, 80, 60, 0.45); }
+.link-chip.is-bad .link-dot { background: #e07058; }
+.link-chip.is-pulse { animation: live-pulse 0.55s ease; }
 .toasts {
   position: fixed;
   right: 1rem;
