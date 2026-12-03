@@ -13,7 +13,9 @@
     radiusMi: 2.3,
     cartMph: 12,
     prepMin: 18,
-    googleClientId: "",
+    // Public OAuth Client ID (safe in frontend). Required so GitHub Pages still gates login
+    // when /api/book is unavailable. Never put GOCSPX secrets here.
+    googleClientId: "205564883682-qd921us618qjqfb4avjjseodejjgmdn1.apps.googleusercontent.com",
     pin: "3799"
   };
 
@@ -1645,15 +1647,25 @@
     var frame = ensurePrintFrame();
     var html = buildKitchenTicketHtml(order, cfg);
     return new Promise(function (resolve) {
+      var done = false;
+      function finish() {
+        if (done) return;
+        done = true;
+        resolve();
+      }
       frame.onload = function () {
         try {
           var win = frame.contentWindow;
-          if (win) win.focus();
-          if (win) win.print();
+          if (win) {
+            win.focus();
+            win.print();
+          }
         } catch (e) {}
-        resolve();
+        finish();
       };
-      frame.srcdoc = html + "<script>onload=function(){try{print()}catch(e){}}<\/script>";
+      // No inline print() — that re-fired the OS dialog on every iframe reload.
+      frame.srcdoc = html;
+      setTimeout(finish, 4000);
     });
   }
 
@@ -1689,12 +1701,16 @@
     return printKitchenBrowser(order, cfg);
   }
 
-  /** Caja: print kitchen comanda. Browser tech uses OS print dialog (user gesture from Enviar). */
+  /** Caja: print kitchen comanda. Browser tech uses OS print dialog — ONLY with userGesture. */
   function printKitchenTicket(order, opts) {
     opts = opts || {};
     var cfg = Object.assign({}, printerCfg(), opts.cfg || {});
     if (cfg.tech === "none") return Promise.resolve({ ok: true, skipped: "none" });
     if (!order) return Promise.resolve({ ok: false });
+    // Never open the OS print dialog on page boot / SSE / drain — only explicit staff click.
+    if (cfg.tech === "browser" && !opts.userGesture) {
+      return Promise.resolve({ ok: true, skipped: "no-gesture" });
+    }
     var copies = Math.max(1, Math.min(5, Number(cfg.copies) || 1));
     var chain = Promise.resolve();
     for (var n = 0; n < copies; n++) {
@@ -1780,21 +1796,24 @@
     });
   }
 
-  /** Undo accidental close — restore a clear live kitchen/caja state (prep vs listo). */
+  /** Undo accidental close — put the ticket back on the live kitchen rail. */
   function reopenOrder(id) {
     var hit = (localOrders() || []).find(function (o) { return o && o.id === id; });
     var prev = hit && hit.previousStatus;
     var result = hit && String(hit.kitchenResult || "").toLowerCase();
-    var back = "lista";
+    // Default: back to cocina COLA (nueva). Closing a LISTO by mistake still
+    // needs the ticket visible on the cook rail — not buried only in pendientes.
+    var back = "nueva";
 
-    if (prev === "plancha" || prev === "nueva" || prev === "lista") {
-      back = prev;
-    } else if (result === "ok" || result === "notes") {
-      back = "lista";
-    } else if (result === "prep" || prev === "plancha") {
+    if (prev === "plancha") {
       back = "plancha";
-    } else if (hit && hit.kitchenSent) {
+    } else if (prev === "nueva") {
       back = "nueva";
+    } else if (prev === "lista" || result === "ok" || result === "notes") {
+      // Was ready when closed → reabrir en cola para que cocina lo vuelva a ver.
+      back = "nueva";
+    } else if (result === "prep") {
+      back = "plancha";
     } else if (hit && !hit.kitchenSent) {
       back = "nueva";
     }
@@ -1803,33 +1822,24 @@
       status: back,
       closedAt: "",
       closedAs: "",
-      previousStatus: ""
+      previousStatus: "",
+      paid: true,
+      kitchenSent: true,
+      kitchenSentAt: (hit && hit.kitchenSentAt) || new Date().toISOString(),
+      readyAt: "",
+      kitchenResult: back === "plancha" ? "prep" : ""
     };
 
-    if (back === "lista") {
-      // Ready again — both desks must agree it's LISTO.
-      patch.kitchenSent = true;
-      patch.kitchenResult = result === "notes" ? "notes" : "ok";
-      if (!(hit && hit.readyAt)) patch.readyAt = new Date().toISOString();
-      patch.paid = true;
-    } else if (back === "plancha") {
-      // Still cooking — cocina shows Preparando, caja lane Preparando.
-      patch.kitchenSent = true;
-      patch.kitchenResult = "prep";
-      if (!(hit && hit.prepStartedAt)) patch.prepStartedAt = new Date().toISOString();
-      patch.readyAt = "";
-      patch.paid = true;
-    } else if (hit && hit.kitchenSent) {
-      // Por preparar en cola de cocina.
-      patch.kitchenSent = true;
-      patch.kitchenResult = "";
-      patch.readyAt = "";
-      patch.paid = true;
-    } else {
-      // Still in caja, not sent to kitchen yet.
+    if (back === "plancha" && !(hit && hit.prepStartedAt)) {
+      patch.prepStartedAt = new Date().toISOString();
+    }
+
+    if (hit && !hit.kitchenSent && !hit.paid && prev !== "lista" && prev !== "plancha" && prev !== "nueva") {
+      // Never reached kitchen / never paid — return to caja hold.
       patch.kitchenSent = false;
+      patch.kitchenSentAt = "";
+      patch.paid = !!hit.paid;
       patch.kitchenResult = "";
-      patch.readyAt = "";
     }
 
     return patchOrder(id, patch);

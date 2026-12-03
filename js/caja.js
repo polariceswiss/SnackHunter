@@ -21,7 +21,30 @@
     fillHouse();
     fillPrices();
     var fab = document.getElementById("chat-fab");
-    if (fab) fab.hidden = false;
+    if (fab) {
+      fab.hidden = false;
+      fab.classList.add("is-alive");
+    }
+    if (window.SHDeskI18n && typeof SHDeskI18n.mount === "function") {
+      var bar = document.querySelector("#desk > .bar");
+      if (bar) SHDeskI18n.mount(bar);
+    }
+    // Drop stale seed demos that used to reopen the print dialog on every reload.
+    try {
+      if (typeof SH.clearTestOrders === "function") {
+        /* keep user sims unless they ask — only wipe server seed leftovers below */
+      }
+      var local = JSON.parse(localStorage.getItem("sh.orders") || "[]");
+      if (Array.isArray(local) && local.length) {
+        var cleaned = local.filter(function (o) {
+          if (!o || !o.id) return false;
+          return String(o.id).indexOf("SH-TEST") !== 0;
+        });
+        if (cleaned.length !== local.length) {
+          localStorage.setItem("sh.orders", JSON.stringify(cleaned));
+        }
+      }
+    } catch (e) {}
     switchTab("pedidos");
     refresh();
     refreshChat();
@@ -168,8 +191,13 @@
   function setChatOpen(open) {
     var panel = document.getElementById("chat");
     var fab = document.getElementById("chat-fab");
+    var scrim = document.getElementById("chat-scrim");
     if (panel) panel.hidden = !open;
-    if (fab) fab.classList.toggle("is-open", !!open);
+    if (scrim) scrim.hidden = !open;
+    if (fab) {
+      fab.classList.toggle("is-open", !!open);
+      fab.classList.add("is-alive");
+    }
     if (open) {
       chatUnread = 0;
       paintChatBadge();
@@ -182,17 +210,32 @@
     }
   }
 
+  function pulseChat(kind) {
+    var fab = document.getElementById("chat-fab");
+    if (!fab) return;
+    fab.classList.add("is-alive");
+    fab.classList.remove("is-hot", "is-ping");
+    void fab.offsetWidth;
+    if (kind === "hot" || kind === "ping") {
+      fab.classList.add(kind === "ping" ? "is-ping" : "is-hot");
+      setTimeout(function () {
+        if (!chatUnread || chatOpen()) fab.classList.remove("is-hot", "is-ping");
+      }, 1600);
+    }
+  }
+
   function paintChatBadge() {
     var badge = document.getElementById("chat-badge");
     var fab = document.getElementById("chat-fab");
     if (!badge || !fab) return;
+    fab.classList.add("is-alive");
     if (chatUnread > 0 && !chatOpen()) {
       badge.hidden = false;
       badge.textContent = chatUnread > 9 ? "9+" : String(chatUnread);
       fab.classList.add("is-ping");
     } else {
       badge.hidden = true;
-      fab.classList.remove("is-ping");
+      fab.classList.remove("is-ping", "is-hot");
     }
   }
 
@@ -216,12 +259,15 @@
       var last = msgs[msgs.length - 1];
       if (last && last.role === "crew") {
         if (chatOpen()) {
-          /* already reading */
+          pulseChat("hot");
         } else {
           chatUnread += Math.max(1, msgs.length - chatSeen);
           paintChatBadge();
-          toast("Kitchen Crew · mensaje nuevo", "prep");
+          pulseChat("ping");
+          toast(deskT("toastChatCrew"), "prep");
         }
+      } else if (last) {
+        pulseChat("hot");
       }
     }
     chatSeen = msgs.length;
@@ -234,6 +280,7 @@
   }
 
   function sendChat(text) {
+    pulseChat("hot");
     var sender = typeof SH.postChat === "function"
       ? SH.postChat({ role: ROLE, text: text, name: "The Big Boss" })
       : fetch("/api/chat", {
@@ -241,7 +288,34 @@
         headers: pinHeaders(),
         body: JSON.stringify({ role: ROLE, text: text, name: "The Big Boss" })
       });
-    return sender.then(function () { return refreshChat(); });
+    return sender.then(function () {
+      return refreshChat().then(function () {
+        pulseChat("hot");
+      });
+    });
+  }
+
+  var idleHomeTimer = null;
+  var IDLE_HOME_MS = 18000;
+
+  function bumpDeskIdle() {
+    clearTimeout(idleHomeTimer);
+    if (!deskReady) return;
+    idleHomeTimer = setTimeout(function () {
+      if (!deskReady) return;
+      if (activeTab === "pedidos") return;
+      // Don't yank while typing or chatting.
+      var ae = document.activeElement;
+      if (ae && (ae.tagName === "INPUT" || ae.tagName === "TEXTAREA" || ae.isContentEditable)) {
+        bumpDeskIdle();
+        return;
+      }
+      if (typeof chatOpen === "function" && chatOpen()) {
+        bumpDeskIdle();
+        return;
+      }
+      switchTab("pedidos");
+    }, IDLE_HOME_MS);
   }
 
   function switchTab(name) {
@@ -261,6 +335,7 @@
       setTimeout(mountMap, 320);
     }
     if (activeTab === "historial") paintCalendar();
+    bumpDeskIdle();
   }
 
   function fillPrices() {
@@ -353,7 +428,10 @@
         });
       return fn.then(function (sent) {
         if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
-        toast("Pagado · enviado a cocina + impresora", "prep");
+        toast(
+          opts.fromClick ? "Pagado · enviado a cocina + impresora" : "Pagado · en cola de cocina",
+          "prep"
+        );
         var ticket = (sent && sent.order) || paidOrder;
         ticket = Object.assign({}, ticket, {
           paid: true,
@@ -361,7 +439,11 @@
           kitchenSentAt: ticket.kitchenSentAt || new Date().toISOString(),
           status: ticket.status === "lista" ? ticket.status : "nueva"
         });
-        return printComanda(ticket, { force: !!opts.fromClick }).then(function () {
+        // Print ONLY on explicit caja click (Enviar / Confirmar). Never on reload drain.
+        var after = opts.fromClick
+          ? printComanda(ticket, { force: true })
+          : Promise.resolve();
+        return after.then(function () {
           return refresh();
         });
       });
@@ -369,13 +451,10 @@
   }
 
   function drainPaidToKitchen(live) {
-    var due = (live || []).filter(function (o) {
-      return o && o.paid && !o.kitchenSent && !isClosedStatus(o) && !autoDispatched[o.id];
-    });
-    if (!due.length) return;
-    // One at a time so browser print / network stay stable.
-    var next = due[0];
-    sendPaidToKitchen(next, { fromClick: false });
+    // Disabled: auto-drain on paint/reload was opening the print dialog and
+    // re-sending Alex Test / paid sims every refresh. Paid tickets wait for
+    // Confirmar cobro / Enviar a cocina (explicit click).
+    return;
   }
 
   function printComanda(order, opts) {
@@ -383,8 +462,9 @@
     if (!order || typeof SH.printKitchenTicket !== "function") return Promise.resolve();
     var cfg = typeof SH.printerCfg === "function" ? SH.printerCfg() : {};
     if (cfg.tech === "none") return Promise.resolve();
-    if (cfg.autoPrint === false && !opts.force) return Promise.resolve();
-    return SH.printKitchenTicket(order).then(function (res) {
+    // Hard gate: browser print dialog only after a real staff click.
+    if (!opts.force) return Promise.resolve();
+    return SH.printKitchenTicket(order, { userGesture: true }).then(function (res) {
       if (res && res.ok === false) toast("No se pudo imprimir la comanda", "notes");
       else if (opts.label) toast(opts.label, "prep");
       return res;
@@ -717,7 +797,10 @@
   function focusReceiptHit(order) {
     if (!order || !order.id) return;
     expanded[order.id] = true;
-    if (activeTab !== "pedidos") switchTab("pedidos");
+    var tab = "pedidos";
+    if (order.status === "lista") tab = "por-cerrar";
+    else if (!order.kitchenSent) tab = "por-cobrar";
+    if (activeTab !== tab) switchTab(tab);
     paint(allOrders);
     setTimeout(function () {
       var card = document.querySelector('.ticket[data-order="' + order.id + '"]');
@@ -764,78 +847,171 @@
     }, 4200);
   }
 
+  function deskT(key) {
+    if (window.SHDeskI18n && typeof SHDeskI18n.t === "function") return SHDeskI18n.t(key);
+    return key;
+  }
+
+  function pulsePayTab() {
+    var tab = document.querySelector('.desk-tab[data-tab="por-cobrar"]');
+    var count = document.getElementById("tab-pay-count");
+    if (tab) {
+      tab.classList.remove("is-ping");
+      void tab.offsetWidth;
+      tab.classList.add("is-ping");
+      setTimeout(function () { tab.classList.remove("is-ping"); }, 2800);
+    }
+    if (count) count.classList.add("is-hot");
+  }
+
+  function pulsePedidosTab() {
+    var tab = document.querySelector('.desk-tab[data-tab="pedidos"]');
+    var count = document.getElementById("tab-cook-count");
+    if (tab) {
+      tab.classList.remove("is-ping", "is-live");
+      void tab.offsetWidth;
+      tab.classList.add("is-ping", "is-live");
+      setTimeout(function () { tab.classList.remove("is-ping"); }, 3200);
+    }
+    if (count) {
+      count.classList.add("is-hot");
+      setTimeout(function () { count.classList.remove("is-hot"); }, 4000);
+    }
+  }
+
   function notifyKitchen(rows) {
     var boot = !Object.keys(seenKitchen).length;
     (rows || []).forEach(function (order) {
       if (!order || !order.id) return;
-      var sig = (order.status || "") + "|" + (order.kitchenResult || "") + "|" + (order.kitchenNote || "");
+      var unpaidHold = !order.kitchenSent && order.status !== "lista" && order.status !== "entregada" &&
+        order.status !== "recogida" && order.status !== "cancelada";
+      var sig = (order.status || "") + "|" + (order.kitchenResult || "") + "|" + (order.kitchenNote || "") +
+        "|" + (order.kitchenSent ? "1" : "0") + "|" + (order.paid ? "1" : "0");
       var prev = seenKitchen[order.id];
+      var prevSent = false;
+      if (prev) {
+        var bits = String(prev).split("|");
+        prevSent = bits.length >= 4 && bits[bits.length - 2] === "1";
+      }
       seenKitchen[order.id] = sig;
-      if (boot || !prev || prev === sig) return;
+      if (boot) return;
       var name = (order.guest && order.guest.name) || order.id;
-      if (order.status === "plancha") toast(name + " · preparando", "prep");
-      else if (order.kitchenResult === "notes" || order.status === "lista") {
+      // Brand-new ticket landing in Por cobrar
+      if (!prev && unpaidHold) {
+        if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
+        showStar(deskT("newOrder"));
+        toast(deskT("newOrderPay") + " · " + name, "prep");
+        pulsePayTab();
+        if (activeTab === "pedidos" || activeTab === "historial" || activeTab === "carta" || activeTab === "casa") {
+          switchTab("por-cobrar");
+        }
+        return;
+      }
+      if (!prev || prev === sig) return;
+      // Just sent to kitchen → Pedidos / cola viva
+      if (order.kitchenSent && !prevSent && order.status !== "lista") {
+        if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
+        showStar(deskT("newOrderCook"));
+        toast(deskT("newOrderCook") + " · " + name, "prep");
+        pulsePedidosTab();
+        if (activeTab !== "pedidos" && activeTab !== "por-cerrar") switchTab("pedidos");
+        return;
+      }
+      if (order.status === "plancha") {
+        toast(name + " · " + deskT("toastPrep"), "prep");
+        pulsePedidosTab();
+        if (activeTab !== "pedidos" && activeTab !== "por-cerrar") switchTab("pedidos");
+      } else if (order.kitchenResult === "notes" || order.status === "lista") {
         if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
-        showStar(order.kitchenResult === "notes" ? "Listo · notas" : "¡Listo!");
-        toast(order.id + " · " + name + " · LISTO", order.kitchenResult === "notes" ? "notes" : "ok");
-        if (activeTab !== "pedidos") switchTab("pedidos");
+        showStar(order.kitchenResult === "notes" ? deskT("toastReadyNotes") : deskT("readyStar"));
+        toast(order.id + " · " + name + " · " +
+          (order.kitchenResult === "notes" ? deskT("toastReadyNotes") : deskT("toastReady")),
+          order.kitchenResult === "notes" ? "notes" : "ok");
+        if (activeTab !== "por-cerrar") switchTab("por-cerrar");
       }
     });
   }
 
-  function paintReadyBanner() {
-    // LISTO lives only on the order card (ready-chip) — never a full-board banner.
-    var banner = document.getElementById("ready-banner");
-    if (banner) {
-      banner.hidden = true;
-      banner.classList.remove("is-pulse");
-    }
+  function isPreparing(order) {
+    if (!order || !order.kitchenSent || order.status === "lista") return false;
+    if (order.status === "plancha") return true;
+    return String(order.kitchenResult || "").toLowerCase() === "prep";
+  }
+
+  function isKitchenQueued(order) {
+    if (!order || !order.kitchenSent || order.status === "lista") return false;
+    if (isPreparing(order)) return false;
+    return order.status === "nueva";
   }
 
   function paintDash(live) {
-    var unpaid = live.filter(function (o) { return !o.kitchenSent && !o.paid && o.status !== "lista"; });
-    var prep = live.filter(function (o) {
-      return o.kitchenSent && (o.status === "nueva" || o.status === "plancha");
-    });
+    var payPending = live.filter(function (o) { return !o.kitchenSent && o.status !== "lista"; });
+    var unpaidOnly = payPending.filter(function (o) { return !o.paid; });
+    var preparing = live.filter(isPreparing);
+    var cooking = live.filter(isKitchenQueued);
     var ready = live.filter(function (o) { return o.status === "lista"; });
-    var notes = live.filter(function (o) { return o.kitchenResult === "notes"; });
     var q = document.getElementById("stat-queue");
     var p = document.getElementById("stat-prep");
+    var c = document.getElementById("stat-cook");
     var r = document.getElementById("stat-ready");
-    var n = document.getElementById("stat-notes");
-    if (q) q.textContent = String(unpaid.length);
-    if (p) p.textContent = String(prep.length);
+    var tabClose = document.getElementById("tab-close-count");
+    var tabPay = document.getElementById("tab-pay-count");
+    var tabCook = document.getElementById("tab-cook-count");
+    var cookLive = preparing.length + cooking.length;
+    var pedidosTab = document.querySelector('.desk-tab[data-tab="pedidos"]');
+    if (q) q.textContent = String(unpaidOnly.length);
+    if (p) p.textContent = String(preparing.length);
+    if (c) c.textContent = String(cooking.length);
     if (r) r.textContent = String(ready.length);
-    if (n) n.textContent = String(notes.length);
-    paintReadyBanner(live);
+    if (tabClose) {
+      tabClose.textContent = String(ready.length);
+      tabClose.hidden = ready.length === 0;
+      tabClose.classList.toggle("is-hot", ready.length > 0);
+    }
+    if (tabPay) {
+      tabPay.textContent = String(payPending.length);
+      tabPay.hidden = payPending.length === 0;
+      tabPay.classList.toggle("is-hot", payPending.length > 0);
+    }
+    if (tabCook) {
+      tabCook.textContent = String(cookLive);
+      tabCook.hidden = cookLive === 0;
+      tabCook.classList.toggle("is-hot", cookLive > 0);
+    }
+    if (pedidosTab) {
+      pedidosTab.classList.toggle("is-live", cookLive > 0);
+      pedidosTab.classList.toggle("has-prep", preparing.length > 0);
+    }
   }
 
-  function paintOrders(live) {
-    var box = document.getElementById("orders");
+  function paintReadyOrders(live) {
+    var box = document.getElementById("orders-ready");
     if (!box) return;
-    if (!live.length) {
-      box.innerHTML = '<p class="empty"><span class="empty-title">Sin pedidos activos</span><span class="empty-sub">Efectivo/Zelle/tarjeta llegan por cobrar · si ya está pagado va solo a cocina</span></p>';
-      return;
-    }
-    var unpaid = live.filter(function (o) { return !o.kitchenSent && !o.paid; })
-      .sort(function (a, b) {
-        return String(a.created || "").localeCompare(String(b.created || ""));
-      });
-    var paidHold = live.filter(function (o) { return !o.kitchenSent && o.paid; });
-    var preparing = live.filter(function (o) { return o.kitchenSent && o.status === "plancha"; })
-      .sort(function (a, b) {
-        // Most recently put on plancha rises to the top.
-        return String(b.prepStartedAt || b.updatedAt || "").localeCompare(String(a.prepStartedAt || a.updatedAt || ""));
-      });
-    var cooking = live.filter(function (o) {
-      return o.kitchenSent && o.status === "nueva";
-    }).sort(function (a, b) {
-      return String(a.kitchenSentAt || a.created || "").localeCompare(String(b.kitchenSentAt || b.created || ""));
-    });
-    var ready = live.filter(function (o) { return o.status === "lista"; })
+    var ready = (live || []).filter(function (o) { return o.status === "lista"; })
       .sort(function (a, b) {
         return String(b.readyAt || b.updatedAt || "").localeCompare(String(a.readyAt || a.updatedAt || ""));
       });
+    var closeBtn = document.getElementById("close-ready");
+    if (closeBtn) closeBtn.disabled = !ready.length;
+    if (!ready.length) {
+      box.innerHTML = '<p class="empty"><span class="empty-title">Nada pendiente por recoger</span><span class="empty-sub">Cuando cocina marque Listo, el pedido aparece aquí</span></p>';
+      return;
+    }
+    box.innerHTML =
+      '<div class="order-lane is-ready">' +
+        '<div class="order-lane-head"><h3>Pendientes por recoger</h3><span>' + ready.length + "</span></div>" +
+        ready.map(function (order, i) { return orderCard(order, true, i); }).join("") +
+      "</div>";
+  }
+
+  function paintPayOrders(live) {
+    var box = document.getElementById("orders-pay");
+    if (!box) return;
+    var unpaid = (live || []).filter(function (o) { return !o.kitchenSent && !o.paid && o.status !== "lista"; })
+      .sort(function (a, b) {
+        return String(a.created || "").localeCompare(String(b.created || ""));
+      });
+    var paidHold = (live || []).filter(function (o) { return !o.kitchenSent && o.paid && o.status !== "lista"; });
     function lane(title, rows, tone) {
       if (!rows.length) return "";
       return (
@@ -845,12 +1021,38 @@
         "</div>"
       );
     }
-    box.innerHTML =
-      lane("Listos — cierra para liberar cocina", ready, "ready") +
+    var html =
+      lane("Por cobrar — verifica pago", unpaid, "hold") +
+      lane("Pagado · enviando a cocina", paidHold, "prep");
+    box.innerHTML = html ||
+      '<p class="empty"><span class="empty-title">Nada por cobrar</span><span class="empty-sub">Los pendientes de pago viven solo en este tab</span></p>';
+  }
+
+  function paintOrders(live) {
+    var box = document.getElementById("orders");
+    if (!box) return;
+    var preparing = live.filter(isPreparing)
+      .sort(function (a, b) {
+        // Most recently put on plancha rises to the top.
+        return String(b.prepStartedAt || b.updatedAt || "").localeCompare(String(a.prepStartedAt || a.updatedAt || ""));
+      });
+    var cooking = live.filter(isKitchenQueued).sort(function (a, b) {
+      return String(a.kitchenSentAt || a.created || "").localeCompare(String(b.kitchenSentAt || b.created || ""));
+    });
+    function lane(title, rows, tone) {
+      if (!rows.length) return "";
+      return (
+        '<div class="order-lane is-' + tone + '">' +
+          '<div class="order-lane-head"><h3>' + escapeHtml(title) + "</h3><span>" + rows.length + "</span></div>" +
+          rows.map(function (order, i) { return orderCard(order, true, i); }).join("") +
+        "</div>"
+      );
+    }
+    var html =
       lane("Preparando", preparing, "prep") +
-      lane("En cocina", cooking, "queue") +
-      lane("Pagado · enviando", paidHold, "prep") +
-      lane("Por cobrar — verifica pago", unpaid, "hold");
+      lane("En cocina", cooking, "queue");
+    box.innerHTML = html ||
+      '<p class="empty"><span class="empty-title">Cola de cocina vacía</span><span class="empty-sub">Cobros → Por cobrar · Listos → Pendientes por recoger</span></p>';
   }
 
   function startOfDay(d) {
@@ -1090,6 +1292,8 @@
       return order.status !== "entregada" && order.status !== "recogida" && order.status !== "cancelada";
     });
     paintOrders(live);
+    paintPayOrders(live);
+    paintReadyOrders(live);
     paintDash(live);
     notifyKitchen(live);
     paintRecentClosed(allOrders);
@@ -1340,11 +1544,30 @@
       reopenFn.then(function () {
         return refresh().then(function () {
           var now = (allOrders || []).find(function (o) { return o && o.id === rid; }) || before;
-          if (now && now.status === "lista") toast("Reactivado · " + rid + " · LISTO", "ok");
-          else if (now && now.status === "plancha") toast("Reactivado · Preparando", "prep");
-          else if (now && now.kitchenSent) toast("Reactivado · En cocina", "prep");
-          else toast("Reactivado · Por despachar", "notes");
-          if (activeTab !== "pedidos") switchTab("pedidos");
+          var tab = "pedidos";
+          if (now && now.status === "lista") {
+            toast("Reactivado · " + rid + " · Pendientes por recoger", "ok");
+            tab = "por-cerrar";
+          } else if (now && now.status === "plancha") {
+            toast("Reactivado · En cola · Preparando", "prep");
+            tab = "pedidos";
+          } else if (now && now.kitchenSent) {
+            toast("Reactivado · En cola de cocina", "prep");
+            tab = "pedidos";
+          } else {
+            toast("Reactivado · Por cobrar", "notes");
+            tab = "por-cobrar";
+          }
+          if (activeTab !== tab) switchTab(tab);
+          expanded[rid] = true;
+          setTimeout(function () {
+            var card = document.querySelector('.ticket[data-order="' + rid + '"]');
+            if (card) {
+              card.classList.add("is-receipt-hit");
+              card.scrollIntoView({ behavior: "smooth", block: "center" });
+              setTimeout(function () { card.classList.remove("is-receipt-hit"); }, 2200);
+            }
+          }, 80);
         });
       });
       return;
@@ -1392,6 +1615,10 @@
     SH.patchOrder(id, patch).then(function () { return refresh(); });
   }
   document.getElementById("orders").addEventListener("click", onTicketClick);
+  var ordersPay = document.getElementById("orders-pay");
+  if (ordersPay) ordersPay.addEventListener("click", onTicketClick);
+  var ordersReady = document.getElementById("orders-ready");
+  if (ordersReady) ordersReady.addEventListener("click", onTicketClick);
   var historyBox = document.getElementById("history");
   if (historyBox) historyBox.addEventListener("click", onTicketClick);
   var recentClosedBox = document.getElementById("recent-closed-list");
@@ -1577,16 +1804,34 @@
       switchTab(tab.getAttribute("data-tab"));
     });
   }
+  ["pointerdown", "keydown", "touchstart", "scroll"].forEach(function (evt) {
+    document.addEventListener(evt, bumpDeskIdle, { passive: true, capture: true });
+  });
+  bumpDeskIdle();
 
   var chatFab = document.getElementById("chat-fab");
   if (chatFab) {
     chatFab.hidden = false;
+    chatFab.classList.add("is-alive");
     chatFab.addEventListener("click", function () {
       setChatOpen(!chatOpen());
     });
   }
   document.getElementById("chat-close").addEventListener("click", function () {
     setChatOpen(false);
+  });
+  var chatScrim = document.getElementById("chat-scrim");
+  if (chatScrim) {
+    chatScrim.addEventListener("click", function () {
+      setChatOpen(false);
+    });
+  }
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    if (chatOpen()) {
+      event.preventDefault();
+      setChatOpen(false);
+    }
   });
   document.getElementById("chat-form").addEventListener("submit", function (event) {
     event.preventDefault();
@@ -1647,6 +1892,19 @@
   if (simClear) simClear.addEventListener("click", clearSims);
   var closeReady = document.getElementById("close-ready");
   if (closeReady) closeReady.addEventListener("click", closeAllReady);
+  var readyStat = document.getElementById("stat-ready");
+  if (readyStat && readyStat.closest(".stat")) {
+    readyStat.closest(".stat").addEventListener("click", function () {
+      switchTab("por-cerrar");
+    });
+  }
+  var payStat = document.getElementById("stat-queue");
+  if (payStat && payStat.closest(".stat")) {
+    payStat.closest(".stat").addEventListener("click", function () {
+      switchTab("por-cobrar");
+    });
+    payStat.closest(".stat").style.cursor = "pointer";
+  }
 
   (function bootCaja() {
     var pin = "";

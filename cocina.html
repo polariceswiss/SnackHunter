@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/cocina.css?v=22">
+  <link rel="stylesheet" href="css/cocina.css?v=23">
   <link rel="stylesheet" href="css/desk-motion.css?v=1">
 </head>
 <body>
@@ -37,18 +37,19 @@
       <div class="brand">
         <img class="bar-logo" src="assets/logo-circle.png" alt="" width="42" height="42">
         <div>
-          <strong>Kitchen Crew</strong>
+          <strong data-desk="kitchenCrew">Kitchen Crew</strong>
+          <span class="bar-sub" data-desk="crewSub">Cocina · cola viva</span>
           <span id="queue-count" class="queue-count">0 en cola</span>
         </div>
       </div>
       <span id="clock" class="clock"></span>
-      <span id="link-chip" class="link-chip" title="Puente con caja"><span class="link-dot" aria-hidden="true"></span><span id="link-label">Puente…</span></span>
+      <span id="link-chip" class="link-chip" title="Puente con caja"><span class="link-dot" aria-hidden="true"></span><span id="link-label" data-desk="bridge">Puente…</span></span>
       <button id="config-btn" class="config-btn" type="button" title="Configuración" aria-label="Configuración">
         <span class="config-dot" id="config-dot" aria-hidden="true"></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.1 3.1-.9-.5.2-1.1 1.1-1.6-1.6-1.6-1.6 1.1-1.1.2-.5-.9A7.7 7.7 0 0 0 13 5.3V4h-2v1.3a7.7 7.7 0 0 0-2.1.6l-.5.9-1.1-.2-1.6-1.1-1.6 1.6 1.1 1.6.2 1.1-.9.5A7.7 7.7 0 0 0 3.3 11H2v2h1.3a7.7 7.7 0 0 0 .6 2.1l.9.5-.2 1.1-1.1 1.6 1.6 1.6 1.6-1.1 1.1-.2.5.9c.65.27 1.35.46 2.1.56V20h2v-1.3c.75-.1 1.45-.29 2.1-.56l.5-.9 1.1.2 1.6 1.1 1.6-1.6-1.1-1.6-.2-1.1.9-.5c.27-.65.46-1.35.56-2.1H22v-2h-1.3c-.1-.75-.29-1.45-.56-2.1z"/></svg>
       </button>
-      <button id="chat-toggle" class="ghost-btn" type="button">Chat</button>
-      <button id="out" class="ghost-btn" type="button">Cerrar</button>
+      <button id="chat-toggle" class="ghost-btn chat-live-btn" type="button">Chat</button>
+      <button id="out" class="ghost-btn" type="button" data-desk="out">Salir</button>
     </header>
 
     <section id="flash" class="flash" hidden aria-live="assertive">
@@ -85,10 +86,10 @@
 
     <nav class="desk-tabs" id="cocina-tabs" role="tablist" aria-label="Vistas de cocina">
       <button type="button" class="desk-tab is-on" role="tab" aria-selected="true" data-view="cola">
-        Cola <span id="tab-cola-count" class="tab-count">0</span>
+        <span data-desk="tabCola">Cola</span> <span id="tab-cola-count" class="tab-count">0</span>
       </button>
       <button type="button" class="desk-tab" role="tab" aria-selected="false" data-view="pendientes">
-        Pendientes por recoger <span id="tab-pend-count" class="tab-count">0</span>
+        <span data-desk="tabPend">Pendientes por recoger</span> <span id="tab-pend-count" class="tab-count">0</span>
       </button>
     </nav>
 
@@ -125,13 +126,13 @@
             <p class="kicker">Línea interna</p>
             <h2>Snack bot</h2>
           </div>
-          <button id="chat-close" class="ghost-btn" type="button">Cerrar</button>
+          <button id="chat-close" class="chat-x" type="button" aria-label="Cerrar" title="Cerrar">✕</button>
         </header>
         <div id="chat-log" class="chat-log"></div>
         <div id="chat-presets" class="chat-presets" aria-label="Mensajes rápidos"></div>
         <form id="chat-form" class="chat-form">
-          <input id="chat-text" maxlength="500" placeholder="O escribe a The Big Boss…" autocomplete="off">
-          <button type="submit">Enviar</button>
+          <input id="chat-text" maxlength="500" placeholder="O escribe a The Big Boss…" autocomplete="off" data-desk="chatPlaceholderCrew">
+          <button type="submit" data-desk="chatSend">Enviar</button>
         </form>
       </aside>
     </div>
@@ -144,7 +145,7 @@
           <p class="kicker">Kitchen Crew</p>
           <h2>Configuración</h2>
         </div>
-        <button id="settings-close" class="ghost-btn" type="button">Listo</button>
+        <button id="settings-close" class="chat-x" type="button" aria-label="Cerrar">✕</button>
       </header>
       <div class="settings-tabs" role="tablist" hidden>
         <button type="button" class="settings-tab is-on" data-tab="look" role="tab" aria-selected="true">Apariencia</button>
@@ -198,7 +199,8 @@
     </div>
   </aside>
 
-  <script src="js/house.js?v=45"></script>
-  <script src="js/cocina.js?v=26"></script>
+  <script src="js/house.js?v=20261203d"></script>
+  <script src="js/desk-i18n.js?v=20261203d"></script>
+  <script src="js/cocina.js?v=20261203d"></script>
 </body>
 </html>

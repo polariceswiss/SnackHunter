@@ -123,6 +123,13 @@
     if (theme.accent) root.style.setProperty("--ember", theme.accent);
     else root.style.removeProperty("--ember");
     root.setAttribute("data-ticket-density", theme.density || "cozy");
+    // Force a paint so kitchen staff feel the skin swap immediately.
+    var atmo = document.querySelector(".atmosphere");
+    if (atmo) {
+      atmo.classList.remove("is-skin-flash");
+      void atmo.offsetWidth;
+      atmo.classList.add("is-skin-flash");
+    }
   }
 
   function paintConfigBtn() {
@@ -188,6 +195,11 @@
       applyTheme();
       paintConfigBtn();
       paintHint();
+      if (window.SHDeskI18n && typeof SHDeskI18n.mount === "function") {
+        var bar = document.querySelector("#desk > .bar");
+        if (bar) SHDeskI18n.mount(bar);
+      }
+      if ($("chat-toggle")) $("chat-toggle").classList.add("is-alive");
       tickClock();
       setInterval(tickClock, 1000);
       refresh();
@@ -503,9 +515,10 @@
         showFlash(order);
         return;
       }
-      // Reactivado desde caja: cocina debe ver si es por preparar o ya listo.
+      // Reactivado desde caja: siempre a Cola para que el ticket se vea en plancha.
       if (wasClosed && live) {
         stayOnCola();
+        showFlash(order);
         if (order.status === "lista") showStar("Listo · reactivado");
         else if (order.status === "plancha") showStar("Preparando · reactivado");
         else showStar("Cola · reactivado");
@@ -932,6 +945,38 @@
     });
   }
 
+  function pulseChat(kind) {
+    var btn = $("chat-toggle");
+    if (!btn) return;
+    btn.classList.add("is-alive");
+    btn.classList.remove("is-hot", "is-ping");
+    void btn.offsetWidth;
+    if (kind === "hot" || kind === "ping") {
+      btn.classList.add(kind === "ping" ? "is-ping" : "is-hot");
+      setTimeout(function () {
+        btn.classList.remove("is-hot");
+        if (!$("chat") || $("chat").hidden) return;
+        btn.classList.remove("is-ping");
+      }, 1500);
+    }
+  }
+
+  function setChatOpen(open) {
+    var panel = $("chat");
+    var btn = $("chat-toggle");
+    if (!panel) return;
+    panel.hidden = !open;
+    if (btn) {
+      btn.classList.add("is-alive");
+      btn.classList.toggle("is-open", !!open);
+      if (open) btn.classList.remove("is-ping");
+    }
+    if (open) {
+      paintChatPresets();
+      refreshChat();
+    }
+  }
+
   function paintChat(msgs) {
     var log = $("chat-log");
     if (!log) return;
@@ -939,8 +984,11 @@
     if (msgs.length > chatSeen && chatSeen > 0) {
       var last = msgs[msgs.length - 1];
       if (last && last.role === "boss") {
-        if ($("chat")) $("chat").hidden = false;
+        setChatOpen(true);
+        pulseChat("ping");
         if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
+      } else {
+        pulseChat("hot");
       }
     }
     chatSeen = msgs.length;
@@ -952,6 +1000,7 @@
   }
 
   function sendChat(text) {
+    pulseChat("hot");
     var sender = window.SH && typeof SH.postChat === "function"
       ? SH.postChat({ role: ROLE, text: text, name: "Kitchen Crew" })
       : fetch("/api/chat", {
@@ -959,7 +1008,9 @@
         headers: pinHeaders(),
         body: JSON.stringify({ role: ROLE, text: text, name: "Kitchen Crew", created: new Date().toISOString() })
       });
-    return sender.then(function () { return refreshChat(); });
+    return sender.then(function () {
+      return refreshChat().then(function () { pulseChat("hot"); });
+    });
   }
 
   /* settings */
@@ -1080,6 +1131,20 @@
     card.addEventListener("click", function () {
       document.querySelectorAll(".skin-card").forEach(function (node) { node.classList.remove("is-on"); });
       card.classList.add("is-on");
+      var next = readLookForm();
+      next.skin = normalizeSkin(card.getAttribute("data-skin"));
+      saveTheme(next);
+      if ($("settings-msg")) $("settings-msg").textContent = "Skin · " + (card.querySelector("b") && card.querySelector("b").textContent || next.skin);
+    });
+  });
+  ["text-scale", "radius-scale", "accent-color", "ticket-density"].forEach(function (id) {
+    var node = $(id);
+    if (!node) return;
+    node.addEventListener("change", function () {
+      saveTheme(readLookForm());
+    });
+    node.addEventListener("input", function () {
+      if (id === "accent-color") saveTheme(readLookForm());
     });
   });
   if ($("save-look")) {
@@ -1106,13 +1171,9 @@
   }
 
   $("chat-toggle").addEventListener("click", function () {
-    $("chat").hidden = !$("chat").hidden;
-    if (!$("chat").hidden) {
-      paintChatPresets();
-      refreshChat();
-    }
+    setChatOpen($("chat").hidden);
   });
-  $("chat-close").addEventListener("click", function () { $("chat").hidden = true; });
+  $("chat-close").addEventListener("click", function () { setChatOpen(false); });
   $("chat-form").addEventListener("submit", function (event) {
     event.preventDefault();
     var text = $("chat-text").value.trim();
@@ -1128,6 +1189,24 @@
       sendChat(chip.getAttribute("data-preset"));
     });
   }
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    if ($("note-modal") && !$("note-modal").hidden) {
+      event.preventDefault();
+      closeNoteModal();
+      return;
+    }
+    if ($("settings") && !$("settings").hidden) {
+      event.preventDefault();
+      saveTheme(readLookForm());
+      closeSettings();
+      return;
+    }
+    if ($("chat") && !$("chat").hidden) {
+      event.preventDefault();
+      setChatOpen(false);
+    }
+  });
 
   function onCookClick(event) {
     var exp = event.target.closest("button[data-expand]");

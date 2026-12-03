@@ -1,5 +1,5 @@
 :root {
-  /* Default = current SnackHunter desk: black glass + warm ember */
+  /* Default = Ember black-glass */
   --ink: #080706;
   --ink-2: #100e0c;
   --panel: #171410;
@@ -11,6 +11,11 @@
   --mustard: #e0a84a;
   --mute: rgba(243, 238, 230, 0.58);
   --line: rgba(243, 238, 230, 0.1);
+  --skin-glow: rgba(232, 145, 58, 0.2);
+  --skin-veil: radial-gradient(ellipse 80% 55% at 20% 0%, rgba(232, 145, 58, 0.16), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 90% 100%, rgba(196, 92, 42, 0.12), transparent 50%);
+  --ticket-edge: rgba(232, 145, 58, 0.32);
+  --bar-wash: rgba(8, 7, 6, 0.72);
   --display: "Syne", sans-serif;
   --serif: "Fraunces", serif;
   --sans: "Outfit", sans-serif;
@@ -19,45 +24,87 @@
   --radius-scale: 1;
   font-size: calc(16px * var(--text-scale));
 }
-/* Skins stay on black glass — only accent / panel warmth changes (matches caja now). */
+/* Skins rewrite atmosphere, tickets, bar, accents — kitchen must feel the change. */
 html[data-cocina-skin="ember"] {
   --ember: #e8913a;
   --ember-deep: #c45c2a;
+  --ink: #080706;
+  --ink-2: #100e0c;
   --panel: #171410;
   --panel-2: #1f1a15;
+  --paper: #f3eee6;
+  --mute: rgba(243, 238, 230, 0.58);
+  --line: rgba(243, 238, 230, 0.1);
+  --skin-glow: rgba(232, 145, 58, 0.22);
+  --skin-veil: radial-gradient(ellipse 80% 55% at 18% 0%, rgba(232, 145, 58, 0.18), transparent 55%),
+    radial-gradient(ellipse 70% 50% at 92% 100%, rgba(196, 92, 42, 0.14), transparent 50%);
+  --ticket-edge: rgba(232, 145, 58, 0.34);
+  --bar-wash: rgba(8, 7, 6, 0.72);
 }
 html[data-cocina-skin="mustard"] {
-  --ember: #e0a84a;
-  --ember-deep: #c48c2e;
-  --ink: #0a0908;
-  --ink-2: #14110e;
-  --panel: #1a1714;
-  --panel-2: #221e19;
+  --ember: #f0c14a;
+  --ember-deep: #c9971e;
+  --ink: #141008;
+  --ink-2: #1e180c;
+  --panel: #262114;
+  --panel-2: #322b1a;
+  --paper: #fff4d8;
+  --mute: rgba(255, 244, 216, 0.64);
+  --line: rgba(240, 193, 74, 0.2);
+  --skin-glow: rgba(240, 193, 74, 0.28);
+  --skin-veil: radial-gradient(ellipse 90% 60% at 50% -10%, rgba(240, 193, 74, 0.28), transparent 55%),
+    linear-gradient(180deg, rgba(40, 32, 12, 0.55), transparent 40%);
+  --ticket-edge: rgba(240, 193, 74, 0.5);
+  --bar-wash: rgba(28, 22, 10, 0.82);
 }
 html[data-cocina-skin="sage"] {
-  --ember: #5fbf78;
+  --ember: #6dca88;
   --ember-deep: #3d8f55;
-  --ink: #080b09;
-  --ink-2: #0e1411;
-  --panel: #121814;
-  --panel-2: #1a221c;
+  --ink: #06110c;
+  --ink-2: #0c1a14;
+  --panel: #14241b;
+  --panel-2: #1c3226;
+  --paper: #e7f6ec;
+  --mute: rgba(231, 246, 236, 0.62);
+  --line: rgba(109, 202, 136, 0.18);
+  --skin-glow: rgba(109, 202, 136, 0.24);
+  --skin-veil: radial-gradient(ellipse 75% 55% at 10% 20%, rgba(109, 202, 136, 0.2), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 100% 80%, rgba(61, 143, 85, 0.16), transparent 50%);
+  --ticket-edge: rgba(109, 202, 136, 0.42);
+  --bar-wash: rgba(6, 17, 12, 0.8);
 }
 html[data-cocina-skin="char"] {
-  --ember: #c9b8a4;
-  --ember-deep: #8a7a6a;
-  --ink: #050504;
-  --ink-2: #0c0b0a;
-  --panel: #12100e;
-  --panel-2: #1a1714;
-  --paper: #efe8dc;
+  --ember: #ece8e0;
+  --ember-deep: #9a9488;
+  --ink: #000000;
+  --ink-2: #0a0a0a;
+  --panel: #141414;
+  --panel-2: #1e1e1e;
+  --paper: #f4f1ea;
+  --mute: rgba(244, 241, 234, 0.55);
+  --line: rgba(255, 255, 255, 0.12);
+  --skin-glow: rgba(255, 255, 255, 0.08);
+  --skin-veil: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 35%),
+    radial-gradient(ellipse 50% 40% at 50% 100%, rgba(255, 255, 255, 0.05), transparent 60%);
+  --ticket-edge: rgba(255, 255, 255, 0.22);
+  --bar-wash: rgba(0, 0, 0, 0.88);
+  --radius: 0.55rem;
 }
 html[data-cocina-skin="copper"] {
-  --ember: #d4784a;
-  --ember-deep: #a8522e;
-  --ink: #0a0706;
-  --ink-2: #140e0c;
-  --panel: #1a1410;
-  --panel-2: #241a14;
+  --ember: #e07a4a;
+  --ember-deep: #a84828;
+  --ink: #140805;
+  --ink-2: #1c0e08;
+  --panel: #271812;
+  --panel-2: #352018;
+  --paper: #f8ebe4;
+  --mute: rgba(248, 235, 228, 0.6);
+  --line: rgba(224, 122, 74, 0.2);
+  --skin-glow: rgba(224, 122, 74, 0.26);
+  --skin-veil: radial-gradient(ellipse 80% 50% at 80% 0%, rgba(224, 122, 74, 0.22), transparent 55%),
+    radial-gradient(ellipse 60% 45% at 0% 100%, rgba(168, 72, 40, 0.2), transparent 50%);
+  --ticket-edge: rgba(224, 122, 74, 0.48);
+  --bar-wash: rgba(20, 8, 5, 0.82);
 }
 .ticket-card,
 .settings-sheet,
@@ -87,11 +134,53 @@ html, body {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background: #000;
+  background: var(--ink);
+}
+
+.atmosphere::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--skin-veil);
+  transition: opacity 0.35s ease, filter 0.35s ease;
+}
+.atmosphere.is-skin-flash::before {
+  animation: skin-flash 0.55s ease;
+}
+@keyframes skin-flash {
+  0% { filter: brightness(1.35) saturate(1.25); opacity: 0.55; }
+  100% { filter: none; opacity: 1; }
 }
 
 .atmosphere::after {
-  display: none;
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, transparent 60%, rgba(0, 0, 0, 0.35)),
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(255, 255, 255, 0.012) 2px,
+      rgba(255, 255, 255, 0.012) 3px
+    );
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+html[data-cocina-skin="char"] .atmosphere::after {
+  opacity: 0.35;
+  background: linear-gradient(180deg, transparent 50%, rgba(0, 0, 0, 0.5));
+}
+
+html[data-cocina-skin="mustard"] body,
+html[data-cocina-skin="sage"] body,
+html[data-cocina-skin="copper"] body,
+html[data-cocina-skin="ember"] body,
+html[data-cocina-skin="char"] body {
+  background: var(--ink);
+  color: var(--paper);
 }
 
 .lock,
@@ -330,8 +419,9 @@ html, body {
   flex-wrap: wrap;
   gap: 0.65rem 0.85rem;
   padding: 0.85rem 1.1rem;
-  background: rgba(0, 0, 0, 0.55);
+  background: var(--bar-wash);
   border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -1px 0 var(--skin-glow);
   backdrop-filter: blur(10px);
 }
 
@@ -345,6 +435,15 @@ html, body {
   font-family: var(--display);
   font-size: 1.25rem;
   letter-spacing: -0.03em;
+  color: var(--paper);
+}
+
+.brand .bar-sub {
+  display: block;
+  font-size: 0.68rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--mute);
 }
 
 .queue-count {
@@ -706,18 +805,19 @@ html, body {
   gap: 0.42rem;
   padding: 1.05rem 1.05rem 1.1rem;
   border-radius: calc(var(--radius) * var(--radius-scale));
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: none;
+  background: color-mix(in srgb, var(--panel) 88%, transparent);
+  border: 1px solid var(--ticket-edge);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--skin-glow) 40%, transparent), 0 18px 40px rgba(0, 0, 0, 0.28);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   animation: ticket-fade-in 0.28s ease both;
   overflow: hidden;
-  transition: border-color 0.2s ease, background 0.2s ease, opacity 0.28s ease, transform 0.28s ease;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.25s ease, opacity 0.28s ease, transform 0.28s ease;
 }
 .ticket-card:hover {
-  background: rgba(255, 255, 255, 0.08);
-  border-color: rgba(255, 255, 255, 0.2);
+  background: color-mix(in srgb, var(--panel-2) 92%, transparent);
+  border-color: var(--ember);
+  box-shadow: 0 0 0 1px var(--skin-glow), 0 20px 44px rgba(0, 0, 0, 0.34);
 }
 
 .ticket-card::before {
@@ -727,18 +827,19 @@ html, body {
   top: 0;
   bottom: 0;
   width: 4px;
-  background: rgba(255, 255, 255, 0.28);
+  background: var(--ember);
 }
 
 .ticket-card.is-hot {
-  border-color: rgba(255, 255, 255, 0.22);
+  border-color: color-mix(in srgb, var(--ember) 70%, white);
+  box-shadow: 0 0 24px var(--skin-glow);
 }
-.ticket-card.is-hot::before { background: #e8913a; }
+.ticket-card.is-hot::before { background: var(--ember); }
 .ticket-card.is-prep {
-  border-color: rgba(232, 145, 58, 0.55);
-  background: rgba(232, 145, 58, 0.1);
+  border-color: color-mix(in srgb, var(--ember) 75%, transparent);
+  background: color-mix(in srgb, var(--ember) 14%, var(--panel));
 }
-.ticket-card.is-prep::before { background: #e8913a; }
+.ticket-card.is-prep::before { background: var(--ember); }
 .ticket-card.is-ready {
   border-color: rgba(79, 143, 98, 0.55);
   background: rgba(79, 143, 98, 0.12);
@@ -1439,6 +1540,106 @@ html, body {
   .settings-grid { grid-template-columns: 1fr; }
   .check-row { padding-top: 0.2rem; }
   .bar { padding: 0.75rem; }
+}
+
+/* Modern ES | EN switcher */
+.desk-lang {
+  display: inline-flex;
+  align-items: stretch;
+  padding: 0.14rem;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--ember) 35%, transparent);
+  background: rgba(0, 0, 0, 0.35);
+  gap: 0.1rem;
+}
+.desk-lang-btn {
+  border: 0;
+  background: transparent;
+  color: var(--mute);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  padding: 0.32rem 0.58rem;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: 0.18s ease;
+}
+.desk-lang-btn:hover { color: var(--paper); }
+.desk-lang-btn.is-on {
+  background: var(--ember);
+  color: #120e0a;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ember) 50%, transparent);
+}
+
+.chat-x {
+  width: 2.1rem;
+  height: 2.1rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--paper);
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  flex: none;
+}
+.chat-x:hover {
+  border-color: var(--ember);
+  color: var(--ember);
+}
+
+.chat-live-btn.is-alive {
+  position: relative;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ember) 35%, transparent);
+}
+.chat-live-btn.is-alive::after {
+  content: "";
+  position: absolute;
+  top: 0.28rem;
+  right: 0.28rem;
+  width: 0.42rem;
+  height: 0.42rem;
+  border-radius: 50%;
+  background: #5fbf78;
+  box-shadow: 0 0 0 0 rgba(95, 191, 120, 0.55);
+  animation: chat-alive-dot 2.4s ease infinite;
+}
+.chat-live-btn.is-hot {
+  border-color: var(--ember) !important;
+  background: color-mix(in srgb, var(--ember) 22%, transparent) !important;
+  animation: chat-hot-flash 1.2s ease 1;
+}
+.chat-live-btn.is-ping::after {
+  background: #e07058;
+  animation: chat-alive-dot 0.9s ease infinite;
+}
+@keyframes chat-alive-dot {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(95, 191, 120, 0.5); }
+  50% { box-shadow: 0 0 0 7px rgba(95, 191, 120, 0); }
+}
+@keyframes chat-hot-flash {
+  0% { box-shadow: 0 0 0 0 var(--skin-glow); }
+  40% { box-shadow: 0 0 0 10px transparent; }
+  100% { box-shadow: 0 0 0 0 transparent; }
+}
+
+html[data-cocina-skin="char"] .desk-tab.is-on,
+html[data-cocina-skin="char"] .chat-live-btn.is-hot {
+  color: #0a0a0a;
+}
+
+html[data-cocina-skin="mustard"] .desk-tab.is-on {
+  background: var(--ember);
+  color: #1a1408;
+}
+html[data-cocina-skin="sage"] .desk-tab.is-on {
+  background: var(--ember);
+  color: #07140c;
+}
+html[data-cocina-skin="copper"] .desk-tab.is-on {
+  background: var(--ember);
+  color: #1a0c08;
 }
 
 @media print {

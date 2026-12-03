@@ -540,11 +540,11 @@
   }
 
   function placeOrder() {
-    if (needsGoogleGate()) {
+    if (needsGoogleGate() || (googleClientId() && !SH.requireGoogle())) {
       document.getElementById("check-error").textContent = tr(
-        "Para mandar el pedido necesitas estar logueado.",
-        "To send the order you need to be signed in.",
-        "Pour envoyer la commande, il faut être connecté."
+        "Para mandar el pedido necesitas estar logueado con Google.",
+        "To send the order you need to be signed in with Google.",
+        "Pour envoyer la commande, il faut être connecté avec Google."
       );
       demandGoogle(null, { open: true });
       return;
@@ -553,6 +553,15 @@
   }
 
   function commitOrder() {
+    if (googleClientId() && !SH.requireGoogle()) {
+      document.getElementById("check-error").textContent = tr(
+        "Entra con Google antes de pedir.",
+        "Sign in with Google before ordering.",
+        "Connecte-toi avec Google avant de commander."
+      );
+      demandGoogle(null, { open: true });
+      return;
+    }
     var name = document.getElementById("who-name").value.trim();
     var phone = document.getElementById("who-phone").value.trim();
     if (name.length < 2 || phone.length < 7) {
@@ -648,6 +657,7 @@
         renderCart();
         showTicket(ticket);
         paintMine();
+        paintOrderLive(ticket);
         paintMyOrders();
       });
     });
@@ -840,9 +850,9 @@
     }
   }
 
-  function paintMine() {
-    var node = document.getElementById("mine");
-    if (!node) return;
+  var seenGuestStatus = {};
+
+  function liveGuestOrder() {
     var ids = [];
     try { ids = JSON.parse(localStorage.getItem("sh.mine") || "[]"); } catch (e) {}
     var live = null;
@@ -854,16 +864,144 @@
       }
       return false;
     });
+    return live;
+  }
+
+  function guestDishLine(order) {
+    var items = (order && order.items) || [];
+    if (!items.length) return order && order.id ? String(order.id) : "";
+    var names = items.slice(0, 2).map(function (line) {
+      return (line.qty > 1 ? line.qty + "× " : "") + (line.name || line.id || "");
+    });
+    var more = items.length > 2 ? " +" + (items.length - 2) : "";
+    return names.join(" · ") + more;
+  }
+
+  function guestStatusCopy(status) {
+    if (langCode() === "fr") {
+      return {
+        nueva: { kicker: "Ta commande", title: "Reçue en cuisine", cta: "Voir" },
+        plancha: { kicker: "Sur la presse", title: "On la prépare", cta: "Voir" },
+        lista: { kicker: "Prête", title: "Viens la chercher", cta: "Ticket" },
+        carrito: { kicker: "En route", title: "Sur le chariot", cta: "Voir" }
+      }[status];
+    }
+    if (langCode() === "en") {
+      return {
+        nueva: { kicker: "Your order", title: "Received in kitchen", cta: "View" },
+        plancha: { kicker: "On the press", title: "They're making it", cta: "View" },
+        lista: { kicker: "Ready", title: "Come pick it up", cta: "Ticket" },
+        carrito: { kicker: "On the way", title: "Out on the cart", cta: "View" }
+      }[status];
+    }
+    return {
+      nueva: { kicker: "Tu pedido", title: "Recibido en cocina", cta: "Ver" },
+      plancha: { kicker: "En la plancha", title: "Lo están preparando", cta: "Ver" },
+      lista: { kicker: "Listo", title: "Ven a recogerlo", cta: "Ticket" },
+      carrito: { kicker: "En camino", title: "Va en el carrito", cta: "Ver" }
+    }[status];
+  }
+
+  function tellGuestReadyOnce(order) {
+    if (!order || !order.id || order.status !== "lista") return;
+    var key = "sh.readyTold:" + order.id;
+    try {
+      if (sessionStorage.getItem(key) === "1") return;
+      sessionStorage.setItem(key, "1");
+    } catch (e) {}
+    if (window.SH && typeof SH.playSfx === "function") {
+      try { SH.playSfx("ready"); } catch (err) {}
+    }
+    try {
+      if (navigator.vibrate) navigator.vibrate([40, 50, 40]);
+    } catch (err) {}
+    var panel = document.getElementById("order-live");
+    if (panel) {
+      panel.classList.remove("is-hot");
+      void panel.offsetWidth;
+      panel.classList.add("is-hot");
+      setTimeout(function () { panel.classList.remove("is-hot"); }, 1600);
+    }
+    var toast = document.getElementById("welcome-toast");
+    if (toast) {
+      toast.textContent = tr(
+        "¡Tu pedido está listo! Ven a recogerlo.",
+        "Your order is ready! Come pick it up.",
+        "Ta commande est prête ! Viens la chercher."
+      );
+      toast.hidden = false;
+      toast.classList.remove("is-on");
+      void toast.offsetWidth;
+      toast.classList.add("is-on");
+      clearTimeout(showWelcome._t);
+      showWelcome._t = setTimeout(function () {
+        toast.classList.remove("is-on");
+        toast.hidden = true;
+      }, 4200);
+    }
+  }
+
+  function guestFacingOrderId(order) {
+    var id = String((order && order.id) || "").trim();
+    if (/^SH-/i.test(id)) return id.toUpperCase();
+    return tr("Tu pedido", "Your order", "Ta commande");
+  }
+
+  function paintOrderLive(order) {
+    var panel = document.getElementById("order-live");
+    if (!panel) return;
+    if (!order || order.status === "entregada" || order.status === "recogida" || order.status === "cancelada") {
+      panel.hidden = true;
+      panel.classList.remove("is-nueva", "is-plancha", "is-lista", "is-carrito", "is-hot");
+      return;
+    }
+    var status = order.status === "carrito" ? "carrito"
+      : order.status === "lista" ? "lista"
+      : order.status === "plancha" ? "plancha"
+      : "nueva";
+    var copy = guestStatusCopy(status) || guestStatusCopy("nueva");
+    var prev = seenGuestStatus[order.id];
+    seenGuestStatus[order.id] = status;
+    panel.hidden = false;
+    panel.classList.remove("is-nueva", "is-plancha", "is-lista", "is-carrito");
+    panel.classList.add("is-" + status);
+    panel.setAttribute("data-order", order.id);
+    var kicker = document.getElementById("order-live-kicker");
+    var title = document.getElementById("order-live-title");
+    var meta = document.getElementById("order-live-meta");
+    var cta = document.getElementById("order-live-cta");
+    if (kicker) kicker.textContent = copy.kicker;
+    if (title) title.textContent = copy.title;
+    if (meta) {
+      var dishes = guestDishLine(order);
+      meta.textContent = dishes
+        ? guestFacingOrderId(order) + " · " + dishes
+        : guestFacingOrderId(order);
+    }
+    if (cta) cta.textContent = copy.cta;
+    if (prev && prev !== "lista" && status === "lista") tellGuestReadyOnce(order);
+    else if (!prev && status === "lista") tellGuestReadyOnce(order);
+  }
+
+  function paintMine() {
+    var node = document.getElementById("mine");
+    if (!node) return;
+    var live = liveGuestOrder();
     var labels = langCode() === "fr"
       ? { nueva: "reçue", plancha: "sur la presse", carrito: "sur le chariot", lista: "prête" }
       : langCode() === "en"
       ? { nueva: "received", plancha: "on the press", carrito: "on the cart", lista: "ready" }
       : { nueva: "recibido", plancha: "en la plancha", carrito: "en el carrito", lista: "listo" };
+    node.classList.remove("is-prep", "is-ready");
     if (live) {
       node.hidden = false;
-      node.textContent = (live.purchaseId || live.id) + " · " + (labels[live.status] || live.status);
+      node.textContent = guestFacingOrderId(live) + " · " + (labels[live.status] || live.status);
+      if (live.status === "lista") node.classList.add("is-ready");
+      else if (live.status === "plancha" || live.status === "nueva") node.classList.add("is-prep");
+      paintOrderLive(live);
       return;
     }
+    paintOrderLive(null);
     var who = SH.profile();
     var past = typeof SH.ordersForGuest === "function" ? SH.ordersForGuest(who) : [];
     if (who && who.google && past.length) {
@@ -872,6 +1010,13 @@
       return;
     }
     node.hidden = true;
+  }
+
+  function openLiveOrderTicket() {
+    var live = liveGuestOrder();
+    if (!live) return;
+    openDrawer("ticket");
+    showTicket(live);
   }
 
   function paintMyOrders() {
@@ -1285,8 +1430,19 @@
     if (mineBtn) {
       mineBtn.style.cursor = "pointer";
       mineBtn.addEventListener("click", function () {
+        var live = liveGuestOrder();
+        if (live) {
+          openLiveOrderTicket();
+          return;
+        }
         openAccount();
         paintMyOrders();
+      });
+    }
+    var orderLive = document.getElementById("order-live");
+    if (orderLive) {
+      orderLive.addEventListener("click", function () {
+        openLiveOrderTicket();
       });
     }
     var findForm = document.getElementById("find-form");
@@ -1471,25 +1627,36 @@
       } catch (e) {}
     }
   });
+  function refreshGuestLive() {
+    var go = typeof SH.refreshMine === "function"
+      ? SH.refreshMine()
+      : Promise.resolve();
+    return go.then(function () {
+      paintMine();
+    }).catch(function () {
+      paintMine();
+    });
+  }
+
   if (typeof SH.startRealtime === "function") {
     SH.startRealtime(function (meta) {
       var reason = meta && meta.reason;
       if (reason === "ping") return;
       refreshBookLive();
-    }, { visibleMs: 3500, hiddenMs: 12000 });
+      refreshGuestLive();
+    }, { visibleMs: 2500, hiddenMs: 9000 });
   } else if (typeof SH.onHouseChange === "function") {
     SH.onHouseChange(function (event) {
       var key = event && event.detail && event.detail.key;
       if (!key || key === "sh.prices" || key === "sh.settings") refreshBookLive();
+      if (!key || key === "sh.orders") refreshGuestLive();
     });
   }
   bootGateReadout();
   mountMap();
   window.addEventListener("load", function () {
     mountGoogle();
-    SH.refreshMine().then(paintMine);
-    setInterval(function () {
-      SH.refreshMine().then(paintMine);
-    }, 5000);
+    refreshGuestLive();
+    setInterval(refreshGuestLive, 4000);
   });
 })();

@@ -301,8 +301,10 @@ if not (os.environ.get("GOOGLE_CLIENT_ID") or "").strip():
 class Handler(SimpleHTTPRequestHandler):
     def end_headers(self):
         path = urlparse(self.path).path
-        if path.startswith("/api/"):
-            self.send_header("Cache-Control", "no-store")
+        # Desk HTML/JS/CSS must never stick on an old paint (print dialog / missing tabs).
+        if path.startswith("/api/") or path.endswith((".html", ".js", ".css")):
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+            self.send_header("Pragma", "no-cache")
         self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
         super().end_headers()
 
@@ -403,6 +405,14 @@ class Handler(SimpleHTTPRequestHandler):
         if not order:
             self._json(400, {"error": "pedido incompleto"})
             return
+        # When Google login is configured, refuse anonymous guest posts.
+        pub = self._public_settings()
+        if pub.get("googleClientId"):
+            guest = order.get("guest") if isinstance(order.get("guest"), dict) else {}
+            email = str(guest.get("email") or "").strip()
+            if not guest.get("google") or "@" not in email:
+                self._json(401, {"error": "logueate con Google para pedir"})
+                return
         with LOCK:
             rows = [row for row in self._read() if row.get("id") != order["id"]]
             rows.insert(0, order)
