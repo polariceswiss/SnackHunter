@@ -96,7 +96,10 @@ def main():
             "agent": {
                 "prompt": {
                     "prompt": prompt
-                }
+                },
+                "first_message": "Welcome to Snack Hunter Cafeteria. Would you like Spanish, or keep going in English?",
+                "language": "en",
+                "disable_first_message_interruptions": True,
             },
             "turn": {
                 "turn_eagerness": "normal",
@@ -104,8 +107,8 @@ def main():
                 "silence_end_call_timeout": -1,
                 "soft_timeout_config": {
                     "timeout_seconds": -1
-                }
-            }
+                },
+            },
         }
     }
     print("updating agent", AGENT_ID, "branch", BRANCH_ID)
