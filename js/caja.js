@@ -635,25 +635,12 @@
     });
   }
 
-  function paintReadyBanner(live) {
+  function paintReadyBanner() {
+    // LISTO lives only on the order card (ready-chip) — never a full-board banner.
     var banner = document.getElementById("ready-banner");
-    var title = document.getElementById("ready-banner-title");
-    var lede = document.getElementById("ready-banner-lede");
-    if (!banner) return;
-    var ready = (live || []).filter(function (o) { return o && o.status === "lista"; });
-    banner.hidden = !ready.length;
-    banner.classList.toggle("is-pulse", !!ready.length);
-    if (!ready.length) return;
-    var names = ready.slice(0, 3).map(function (o) {
-      return (o.guest && o.guest.name) || o.id;
-    }).join(", ");
-    if (title) {
-      title.textContent = ready.length === 1
-        ? "1 pedido listo"
-        : ready.length + " pedidos listos";
-    }
-    if (lede) {
-      lede.textContent = names + " — cierra aquí para quitarlos de la fila de cocina.";
+    if (banner) {
+      banner.hidden = true;
+      banner.classList.remove("is-pulse");
     }
   }
 
