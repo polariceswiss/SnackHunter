@@ -29,12 +29,13 @@ def load_dotenv():
     path = ROOT / ".env"
     if not path.exists():
         return
-    for line in path.read_text(encoding="utf-8").splitlines():
+    text = path.read_text(encoding="utf-8-sig")  # strip BOM from Windows editors
+    for line in text.splitlines():
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, val = line.split("=", 1)
-        key = key.strip()
+        key = key.strip().lstrip("\ufeff")
         val = val.strip().strip('"').strip("'")
         if key and key not in os.environ:
             os.environ[key] = val
