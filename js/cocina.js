@@ -275,6 +275,13 @@
     if (node) node.textContent = new Date().toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", second: "2-digit" });
   }
 
+  function queueRank(order) {
+    if (order.status === "nueva") return 0;
+    if (order.status === "plancha") return 1;
+    if (order.status === "lista") return 2;
+    return 3;
+  }
+
   function live(list) {
     return (list || []).filter(function (order) {
       if (ackedLista[order.id] && order.status === "lista") return false;
@@ -283,8 +290,27 @@
       if (order.status === "plancha" || order.status === "lista") return true;
       return order.status === "nueva";
     }).sort(function (a, b) {
-      return String(a.created || "").localeCompare(String(b.created || ""));
+      // Top of screen = next action / newest arrivals.
+      var ra = queueRank(a);
+      var rb = queueRank(b);
+      if (ra !== rb) return ra - rb;
+      var ta = String(a.kitchenSentAt || a.created || "");
+      var tb = String(b.kitchenSentAt || b.created || "");
+      // Newest drop in at the top within each lane.
+      return tb.localeCompare(ta);
     });
+  }
+
+  function leaveRail(id, after) {
+    var card = document.querySelector('.ticket-card[data-id="' + id + '"]');
+    if (card) {
+      card.classList.add("is-closing");
+      setTimeout(function () {
+        if (typeof after === "function") after();
+      }, 300);
+      return;
+    }
+    if (typeof after === "function") after();
   }
 
   function paintLink(status, pulse) {
@@ -336,9 +362,27 @@
 
   function refresh() {
     return SH.loadOrders().then(function (all) {
-      rows = live(all);
+      var next = live(all);
+      var nextIds = {};
+      next.forEach(function (o) { if (o && o.id) nextIds[o.id] = true; });
+      var leaving = (rows || []).filter(function (o) { return o && o.id && !nextIds[o.id]; });
       detectNew(all);
+      if (leaving.length) {
+        leaving.forEach(function (o) {
+          var card = document.querySelector('.ticket-card[data-id="' + o.id + '"]');
+          if (card) card.classList.add("is-closing");
+        });
+        return new Promise(function (resolve) {
+          setTimeout(function () {
+            rows = next;
+            paintRail();
+            resolve(rows);
+          }, 300);
+        });
+      }
+      rows = next;
       paintRail();
+      return rows;
     });
   }
 
@@ -907,6 +951,7 @@
     var ready = event.target.closest("button[data-ready]");
     if (ready) {
       var rid = ready.getAttribute("data-ready");
+      // Mark listo — card stays in rail (waiting for caja) but bumps to ready lane.
       if (window.SH && typeof SH.markKitchenProgress === "function") {
         SH.markKitchenProgress(rid, "lista", { kitchenResult: "ok", kitchenNote: "" }).then(function () {
           paintFromLocal();
@@ -930,8 +975,11 @@
     }
     var ack = event.target.closest("button[data-ack]");
     if (ack) {
-      ackedLista[ack.getAttribute("data-ack")] = true;
-      paintFromLocal();
+      var aid = ack.getAttribute("data-ack");
+      leaveRail(aid, function () {
+        ackedLista[aid] = true;
+        paintFromLocal();
+      });
       return;
     }
     var btn = event.target.closest("button[data-print]");

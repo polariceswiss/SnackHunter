@@ -543,24 +543,18 @@ html, body {
 }
 
 .rail {
-  display: flex;
-  gap: 0.95rem;
-  overflow-x: auto;
-  padding: 0.35rem 0.1rem 1.1rem;
-  scroll-snap-type: x mandatory;
-  -webkit-overflow-scrolling: touch;
-}
-
-.rail::-webkit-scrollbar { height: 7px; }
-.rail::-webkit-scrollbar-thumb {
-  background: rgba(232, 145, 58, 0.4);
-  border-radius: 999px;
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.2rem 0 1.4rem;
+  max-width: 42rem;
+  margin: 0 auto;
+  width: 100%;
+  align-content: start;
 }
 
 .ticket-card {
   position: relative;
-  flex: 0 0 min(21rem, 86vw);
-  scroll-snap-align: start;
+  width: 100%;
   display: grid;
   gap: 0.42rem;
   padding: 1.05rem 1.05rem 1.1rem;
@@ -570,9 +564,10 @@ html, body {
   box-shadow: none;
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
-  animation: none;
+  animation: ticket-drop-in 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation-delay: calc(var(--i, 0) * 35ms);
   overflow: hidden;
-  transition: border-color 0.2s ease, background 0.2s ease;
+  transition: border-color 0.2s ease, background 0.2s ease, transform 0.28s ease, opacity 0.28s ease;
 }
 .ticket-card:hover {
   background: rgba(255, 255, 255, 0.08);
@@ -679,9 +674,14 @@ html, body {
 }
 .ticket-card.is-closing {
   opacity: 0;
-  transform: translateY(8px) scale(0.98);
-  transition: opacity 0.28s ease, transform 0.28s ease;
+  transform: translateY(-1.4rem) scale(0.97);
+  transition: opacity 0.32s ease, transform 0.32s ease;
   pointer-events: none;
+  max-height: 0;
+  margin: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-width: 0;
 }
 .star-burst.is-on .star-label {
   letter-spacing: 0.08em;
@@ -1248,7 +1248,12 @@ html, body {
 }
 
 @keyframes slide-in {
-  from { opacity: 0; transform: translateX(2.4rem) scale(0.96); }
+  from { opacity: 0; transform: translateY(-1.2rem) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ticket-drop-in {
+  from { opacity: 0; transform: translateY(-1.6rem); }
   to { opacity: 1; transform: none; }
 }
 
