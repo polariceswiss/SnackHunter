@@ -594,6 +594,7 @@
               (order.test ? '<span class="badge badge-test">Prueba</span>' : "") +
               '<span class="badge status-' + escapeHtml(order.status || "") + '">' + escapeHtml(statusLabel(order)) + "</span>" +
               (order.paid ? '<span class="badge badge-paid">Pagado</span>' : '<span class="badge badge-wait">Por cobrar</span>') +
+              '<span class="badge badge-pay">' + escapeHtml((SH.payLabel && SH.payLabel(order.pay)) || order.pay || "") + "</span>" +
               (order.kitchenSent ? '<span class="badge badge-sent">Cocina</span>' : '<span class="badge badge-hold">Caja</span>') +
             "</div>" +
             '<p class="ticket-guest-name">' + escapeHtml(guest.name || "Sin nombre") + "</p>" +
@@ -602,6 +603,7 @@
               (guest.phone ? escapeHtml(guest.phone) + " · " : "") +
               (stamp ? escapeHtml(stamp) : escapeHtml(when(order))) +
               " · <b>" + SH.money(order.total) + "</b>" +
+              (order.purchaseId ? " · <code class='meta-code'>" + escapeHtml(order.purchaseId) + "</code>" : "") +
             "</p>" +
             (order.allergy
               ? '<p class="allergy-banner" role="status">ALÉRGICO A: ' + escapeHtml(order.allergy) + "</p>"
@@ -613,10 +615,51 @@
         "</div>" +
         '<div class="ticket-body"' + (open ? "" : " hidden") + ">" +
           '<ol class="dish-list">' + itemsExpandedHtml(order) + "</ol>" +
-          '<p class="ticket-sum">' + escapeHtml(whereLine(order)) + " · " + escapeHtml(order.pay || "") + "</p>" +
+          '<p class="ticket-sum">' + escapeHtml(whereLine(order)) + " · " +
+            escapeHtml((SH.payLabel && SH.payLabel(order.pay)) || order.pay || "") +
+            (order.paid ? " · cobrado" : " · por cobrar") +
+            (order.token ? " · token …" + escapeHtml(String(order.token).slice(-6)) : "") +
+          "</p>" +
         "</div>" +
       "</article>"
     );
+  }
+
+  function focusReceiptHit(order) {
+    if (!order || !order.id) return;
+    expanded[order.id] = true;
+    if (activeTab !== "pedidos") switchTab("pedidos");
+    paint(allOrders);
+    setTimeout(function () {
+      var card = document.querySelector('.ticket[data-order="' + order.id + '"]');
+      if (card) {
+        card.classList.add("is-receipt-hit");
+        card.scrollIntoView({ behavior: "smooth", block: "center" });
+        setTimeout(function () { card.classList.remove("is-receipt-hit"); }, 2600);
+      }
+    }, 60);
+  }
+
+  function lookupReceipt() {
+    var input = document.getElementById("receipt-lookup");
+    var raw = input ? String(input.value || "").trim() : "";
+    if (!raw) {
+      toast("Pega el QR / código del cliente", "notes");
+      return;
+    }
+    var hit = typeof SH.findOrderByReceipt === "function" ? SH.findOrderByReceipt(raw) : null;
+    if (!hit) {
+      toast("No hay pedido con ese comprobante", "notes");
+      return;
+    }
+    toast(
+      hit.id + " · " + ((hit.guest && hit.guest.name) || "") + " · " +
+        ((SH.payLabel && SH.payLabel(hit.pay)) || hit.pay || "") +
+        (hit.paid ? " · ya cobrado" : " · por cobrar") +
+        " · " + SH.money(hit.total),
+      hit.paid ? "ok" : "prep"
+    );
+    focusReceiptHit(hit);
   }
 
   function toast(message, kind) {
@@ -1343,6 +1386,14 @@
       baud: Number(document.getElementById("baud") && document.getElementById("baud").value) || 9600,
       setupDone: true
     };
+  }
+
+  var receiptForm = document.getElementById("receipt-lookup-form");
+  if (receiptForm) {
+    receiptForm.addEventListener("submit", function (event) {
+      event.preventDefault();
+      lookupReceipt();
+    });
   }
 
   document.querySelectorAll('input[name="tech"]').forEach(function (node) {

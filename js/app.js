@@ -653,21 +653,81 @@
     });
   }
 
+  function loadQrLib() {
+    return new Promise(function (resolve) {
+      if (window.QRCode && typeof window.QRCode.toDataURL === "function") {
+        resolve(window.QRCode);
+        return;
+      }
+      var prev = document.querySelector('script[data-sh-qr="1"]');
+      if (prev) {
+        prev.addEventListener("load", function () { resolve(window.QRCode); });
+        return;
+      }
+      var s = document.createElement("script");
+      s.src = "https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js";
+      s.async = true;
+      s.setAttribute("data-sh-qr", "1");
+      s.onload = function () { resolve(window.QRCode); };
+      s.onerror = function () { resolve(null); };
+      document.head.appendChild(s);
+    });
+  }
+
+  function paintReceiptQr(node, claim) {
+    if (!node || !claim) return;
+    loadQrLib().then(function (QR) {
+      if (!QR || typeof QR.toDataURL !== "function") {
+        node.innerHTML = "<code class='receipt-claim-code'>" + escapeHtml(claim) + "</code>";
+        return;
+      }
+      QR.toDataURL(claim, { width: 168, margin: 1, errorCorrectionLevel: "M" }, function (err, url) {
+        if (err || !url) {
+          node.innerHTML = "<code class='receipt-claim-code'>" + escapeHtml(claim) + "</code>";
+          return;
+        }
+        node.innerHTML = '<img src="' + url + '" width="168" height="168" alt="QR recibo">';
+      });
+    });
+  }
+
   function showTicket(order) {
     var where = order.service === "carrito"
       ? order.drop.label + (order.drop.door ? ", " + order.drop.door : "")
       : HOUSE.address + ", " + HOUSE.city;
     var how = {
-      efectivo: tr("Efectivo al llegar", "Cash on arrival", "Espèces à l'arrivée"),
-      zelle: "Zelle",
-      tarjeta: tr("Tarjeta al llegar", "Card on arrival", "Carte à l'arrivée"),
-      mostrador: tr("En el mostrador", "At the counter", "Au comptoir")
+      efectivo: tr("Efectivo al llegar / en la casa", "Cash on arrival / at the house", "Espèces à l'arrivée / à la maison"),
+      zelle: tr("Zelle · muestra el QR o el código en caja", "Zelle · show the QR or code at the counter", "Zelle · montre le QR ou le code"),
+      tarjeta: tr("Tarjeta al llegar (lector en caja)", "Card on arrival (reader at counter)", "Carte à l'arrivée"),
+      mostrador: tr("Pagas en el mostrador al recoger", "Pay at the counter on pickup", "Tu paies au comptoir")
     }[order.pay];
+    var payHint = {
+      efectivo: tr(
+        "Guarda este comprobante. En caja te pedirán el código o el QR para cobrar en efectivo y liberar el pedido.",
+        "Keep this receipt. At the counter they will ask for the code or QR to take cash and release the order.",
+        "Garde ce reçu. Au comptoir on te demandera le code ou le QR pour encaisser."
+      ),
+      zelle: tr(
+        "Paga por Zelle con el memo del pedido. Muestra este QR en caja para que confirmen tu pago.",
+        "Pay by Zelle with the order memo. Show this QR at the counter so they can confirm payment.",
+        "Paie par Zelle avec le mémo. Montre ce QR pour confirmer."
+      ),
+      tarjeta: tr(
+        "Muestra este comprobante en caja; pagan con el lector y marcan cobrado.",
+        "Show this receipt at the counter; they charge the card reader and mark paid.",
+        "Montre ce reçu; ils passent la carte et marquent payé."
+      ),
+      mostrador: tr(
+        "Pagas al recoger. Este papel/QR prueba que el pedido es tuyo.",
+        "Pay when you pick up. This paper/QR proves the order is yours.",
+        "Tu paies au retrait. Ce reçu/QR prouve que c'est ta commande."
+      )
+    }[order.pay] || "";
     var items = (order.items || []).map(function (line) {
       return '<li class="ticket-line">' +
         '<div class="ticket-line-main">' +
           '<strong>' + (line.qty || 1) + "× " + (line.name || line.id) + "</strong>" +
-          (line.note ? '<span class="ticket-note">' + line.note + "</span>" : "") +
+          (line.note ? '<span class="ticket-note">' + escapeHtml(line.note) + "</span>" : "") +
         "</div>" +
         '<span class="ticket-line-price">' + SH.money(line.cents || 0) + "</span>" +
       "</li>";
@@ -681,45 +741,101 @@
         weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
       });
     } catch (e) {}
+    var claim = typeof SH.receiptClaim === "function" ? SH.receiptClaim(order) : "";
+    var cfg = SH.settings ? SH.settings() : {};
+    var zelleBit = (order.pay === "zelle" && cfg.zelle)
+      ? '<p class="ticket-zelle">Zelle: <b>' + escapeHtml(cfg.zelle) + "</b><br><span>" +
+        tr("Memo: ", "Memo: ", "Mémo : ") + escapeHtml(order.id) + "</span></p>"
+      : "";
+    var phoneBit = (order.guest && order.guest.phone)
+      ? '<p class="ticket-guest">' + tr("Tel ", "Phone ", "Tél ") + "<b>" + escapeHtml(order.guest.phone) + "</b></p>"
+      : "";
     document.getElementById("ticket-body").innerHTML =
-      '<div class="ticket ticket-comal">' +
+      '<div class="ticket ticket-comal" id="guest-receipt">' +
         '<div class="ticket-brand">' +
           '<img src="assets/logo-circle.png" alt="" width="54" height="54">' +
           '<div><p class="ticket-house">Snack Hunter</p><p class="ticket-sub">Cafeteria · Miami</p></div>' +
         "</div>" +
         '<div class="ticket-rule" aria-hidden="true"></div>' +
-        '<p class="ticket-kicker">' + tr("Tu comanda", "Your ticket", "Ta commande") + "</p>" +
-        '<p class="ticket-id">' + (order.purchaseId || order.id) + "</p>" +
-        (when ? '<p class="ticket-when">' + when + (order.purchaseId ? " · " + order.id : "") + "</p>" : "") +
-        '<p class="ticket-guest">' + tr("A nombre de ", "Under ", "Au nom de ") + "<b>" + (order.guest && order.guest.name ? order.guest.name : "") + "</b></p>" +
+        '<p class="ticket-kicker">' + tr("Tu comprobante", "Your receipt", "Ton reçu") + "</p>" +
+        '<p class="ticket-id">' + escapeHtml(order.id) + "</p>" +
+        '<p class="ticket-when">' +
+          (when ? escapeHtml(when) + " · " : "") +
+          tr("Compra ", "Purchase ", "Achat ") + "<code>" + escapeHtml(order.purchaseId || order.id) + "</code>" +
+        "</p>" +
+        '<p class="ticket-guest">' + tr("A nombre de ", "Under ", "Au nom de ") + "<b>" + escapeHtml(order.guest && order.guest.name ? order.guest.name : "") + "</b></p>" +
+        phoneBit +
         (order.allergy
           ? '<p class="ticket-allergy" role="status">' + tr("ALÉRGICO A: ", "ALLERGIC TO: ", "ALLERGIQUE À : ") + escapeHtml(order.allergy) + "</p>"
           : "") +
         '<p class="ticket-route">' + (order.service === "carrito"
-          ? tr("El carrito sale hacia ", "Cart headed to ", "Le chariot part vers ") + where + tr(". Unos ", ". About ", ". Environ ") + order.eta + tr(" min.", " min.", " min.")
-          : tr("Recoges en la casa · ", "Pickup at the house · ", "Retrait à la maison · ") + where) + "</p>" +
-        '<p class="ticket-pay">' + how + "</p>" +
+          ? tr("El carrito sale hacia ", "Cart headed to ", "Le chariot part vers ") + escapeHtml(where) + tr(". Unos ", ". About ", ". Environ ") + order.eta + tr(" min.", " min.", " min.")
+          : tr("Recoges en la casa · ", "Pickup at the house · ", "Retrait à la maison · ") + escapeHtml(where)) + "</p>" +
+        '<p class="ticket-pay"><b>' + escapeHtml(how) + "</b></p>" +
+        (payHint ? '<p class="ticket-pay-hint">' + payHint + "</p>" : "") +
+        zelleBit +
+        '<div class="ticket-qr-block">' +
+          '<div id="receipt-qr" class="receipt-qr" aria-label="QR del recibo"></div>' +
+          '<p class="ticket-qr-lede">' + tr(
+            "Muestra este QR en caja (desde casa o en el local). Es tu prueba de pedido.",
+            "Show this QR at the counter (from home or in-store). It proves your order.",
+            "Montre ce QR au comptoir. C'est ta preuve."
+          ) + "</p>" +
+          (claim ? '<p class="ticket-claim"><code>' + escapeHtml(claim) + "</code></p>" : "") +
+        "</div>" +
         (items ? '<ul class="ticket-items">' + items + "</ul>" : "") +
         '<div class="ticket-bill">' +
           "<div><span>" + tr("Carta", "Food", "Carte") + "</span><span>" + SH.money(order.sub || 0) + "</span></div>" +
           feeLine +
           "<div><span>" + tr("Impuesto", "Tax", "Taxe") + "</span><span>" + SH.money(order.tax || 0) + "</span></div>" +
           "<div class='ticket-due'><strong>" + tr("Total", "Total", "Total") + "</strong><strong>" + SH.money(order.total) + "</strong></div>" +
+          "<div><span>" + tr("Estado cobro", "Payment", "Paiement") + "</span><span>" +
+            (order.paid
+              ? tr("Marcado en casa", "Marked paid", "Marqué payé")
+              : tr("Por cobrar en caja", "Due at counter", "À encaisser")) +
+          "</span></div>" +
         "</div>" +
-        '<p class="ticket-ref">' + tr("Compra ", "Purchase ", "Achat ") +
-          "<code>" + (order.purchaseId || order.id) + "</code></p>" +
-        '<p class="ticket-foot">' + tr("Gracias. La plancha ya tiene tu nombre. La cesta quedó limpia.", "Thanks. The grill has your name. Your basket is clear.", "Merci. La plancha a ton nom. Le panier est vide.") + "</p>" +
-        '<button type="button" class="btn btn-ghost" id="see-my-orders" style="color:var(--ink);border-color:var(--line);margin-top:0.75rem">' +
-          tr("Ver mis pedidos", "View my orders", "Voir mes commandes") +
-        "</button>" +
+        '<p class="ticket-foot">' + tr(
+          "Gracias. Guarda captura o imprime: caja valida el QR / código con tu nombre y total.",
+          "Thanks. Keep a screenshot or print: counter validates QR / code with your name and total.",
+          "Merci. Garde une capture: le comptoir valide le QR avec ton nom et le total."
+        ) + "</p>" +
+        '<div class="ticket-actions">' +
+          '<button type="button" class="btn" id="print-receipt">' + tr("Imprimir / guardar", "Print / save", "Imprimer / sauver") + "</button>" +
+          '<button type="button" class="btn btn-ghost" id="see-my-orders">' +
+            tr("Ver mis pedidos", "View my orders", "Voir mes commandes") +
+          "</button>" +
+        "</div>" +
       "</div>";
     showView("ticket");
+    paintReceiptQr(document.getElementById("receipt-qr"), claim);
     var see = document.getElementById("see-my-orders");
     if (see) {
       see.addEventListener("click", function () {
         closeDrawer();
         openAccount();
         paintMyOrders();
+      });
+    }
+    var printBtn = document.getElementById("print-receipt");
+    if (printBtn) {
+      printBtn.addEventListener("click", function () {
+        var html = document.getElementById("guest-receipt");
+        if (!html) return;
+        var frame = document.getElementById("guest-print-frame");
+        if (!frame) {
+          frame = document.createElement("iframe");
+          frame.id = "guest-print-frame";
+          frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0";
+          document.body.appendChild(frame);
+        }
+        frame.srcdoc = "<!doctype html><html><head><meta charset='utf-8'><title>Comprobante " +
+          escapeHtml(order.id) + "</title><style>" +
+          "body{font-family:Georgia,serif;color:#1c1610;padding:16px;max-width:360px;margin:0 auto}" +
+          "img{max-width:100%;height:auto} code{font-size:11px;word-break:break-all}" +
+          ".ticket-actions{display:none}" +
+          "</style></head><body>" + html.outerHTML +
+          "<script>onload=function(){print()}<\/script></body></html>";
       });
     }
   }

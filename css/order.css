@@ -1436,3 +1436,74 @@ html.nav-open .login-hint { display: none; }
     width: min(24rem, calc(100vw - 2.8rem));
   }
 }
+
+.ticket-pay-hint {
+  margin: 0.45rem 0 0;
+  font-size: 0.9rem;
+  line-height: 1.4;
+  color: rgba(28, 22, 16, 0.72);
+}
+.ticket-zelle {
+  margin: 0.55rem 0 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px dashed rgba(28, 22, 16, 0.22);
+  border-radius: 0.55rem;
+  font-size: 0.9rem;
+  line-height: 1.4;
+}
+.ticket-qr-block {
+  margin: 1rem 0 0;
+  padding: 0.85rem;
+  border: 1px solid rgba(28, 22, 16, 0.14);
+  border-radius: 0.85rem;
+  text-align: center;
+  background: rgba(255, 255, 255, 0.55);
+}
+.receipt-qr {
+  display: grid;
+  place-items: center;
+  min-height: 168px;
+}
+.receipt-qr img {
+  width: 168px;
+  height: 168px;
+  border-radius: 0.35rem;
+}
+.ticket-qr-lede {
+  margin: 0.55rem 0 0;
+  font-size: 0.86rem;
+  color: rgba(28, 22, 16, 0.65);
+  line-height: 1.35;
+}
+.ticket-claim code,
+.receipt-claim-code {
+  display: block;
+  margin-top: 0.45rem;
+  font-size: 0.68rem;
+  word-break: break-all;
+  line-height: 1.35;
+  color: rgba(28, 22, 16, 0.55);
+}
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.95rem;
+}
+.ticket-actions .btn {
+  border: 1px solid rgba(28, 22, 16, 0.2);
+  background: #1c1610;
+  color: #f3eee6;
+  border-radius: 999px;
+  min-height: 2.4rem;
+  padding: 0.4rem 1rem;
+  cursor: pointer;
+  font-size: 0.78rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 650;
+}
+.ticket-actions .btn-ghost {
+  background: transparent;
+  color: #1c1610;
+}

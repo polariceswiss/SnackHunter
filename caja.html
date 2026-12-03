@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=21">
+  <link rel="stylesheet" href="css/caja.css?v=22">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -95,7 +95,15 @@
                 <h2>Control de la casa.</h2>
               </div>
             </div>
-            <p class="board-lede">Enviar a cocina imprime la comanda aquí → cocina prepara → listo → cierras tú.</p>
+            <p class="board-lede">Cliente llega con QR/comprobante (casa o local) → cobras (efectivo / Zelle / tarjeta) → Enviar a cocina imprime → listo → cierras.</p>
+            <form id="receipt-lookup-form" class="receipt-lookup" autocomplete="off">
+              <label class="receipt-lookup-label" for="receipt-lookup">Comprobante / QR del cliente</label>
+              <div class="receipt-lookup-row">
+                <input id="receipt-lookup" type="text" placeholder="SH1:… o pi_sh_… o SH-1234" spellcheck="false">
+                <button type="submit">Validar</button>
+              </div>
+              <p class="receipt-lookup-hint">Pega el código del QR o la compra. La carta del pedido se abre y marca cobro / método.</p>
+            </form>
             <div id="orders" class="orders-stack"></div>
             <div class="map-wrap" id="caja-map"></div>
           </section>
@@ -288,7 +296,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=43"></script>
-  <script src="js/caja.js?v=31"></script>
+  <script src="js/house.js?v=44"></script>
+  <script src="js/caja.js?v=32"></script>
 </body>
 </html>

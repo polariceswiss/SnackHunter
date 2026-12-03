@@ -1423,3 +1423,62 @@ input {
   opacity: 0;
   pointer-events: none;
 }
+
+.receipt-lookup {
+  margin: 0.85rem 0 1.1rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid rgba(224, 168, 74, 0.28);
+  border-radius: 0.9rem;
+  background: rgba(224, 168, 74, 0.06);
+}
+.receipt-lookup-label {
+  display: block;
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mustard);
+  margin-bottom: 0.45rem;
+}
+.receipt-lookup-row {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.receipt-lookup-row input {
+  flex: 1 1 14rem;
+  min-height: 2.4rem;
+  border: 1px solid rgba(243, 238, 230, 0.2);
+  border-radius: 0.65rem;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--paper);
+  padding: 0.4rem 0.75rem;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.86rem;
+}
+.receipt-lookup-row button {
+  border: 0;
+  border-radius: 999px;
+  background: var(--mustard);
+  color: #14110e;
+  font-weight: 700;
+  padding: 0.45rem 1rem;
+  cursor: pointer;
+}
+.receipt-lookup-hint {
+  margin: 0.45rem 0 0;
+  font-size: 0.8rem;
+  color: rgba(243, 238, 230, 0.55);
+}
+.badge-pay {
+  background: rgba(224, 168, 74, 0.18) !important;
+  color: #e8c888 !important;
+  border-color: rgba(224, 168, 74, 0.35) !important;
+}
+.meta-code {
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+.ticket.is-receipt-hit {
+  outline: 2px solid rgba(224, 168, 74, 0.85);
+  box-shadow: 0 0 0 6px rgba(224, 168, 74, 0.18);
+}

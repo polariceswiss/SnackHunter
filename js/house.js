@@ -1096,8 +1096,74 @@
     }
   }
 
+  /** Guest proof string for QR / show-at-counter (order + purchase + token + total). */
+  function receiptClaim(order) {
+    if (!order) return "";
+    var oid = String(order.id || "").trim();
+    var pid = String(order.purchaseId || oid).trim();
+    var tok = String(order.token || "").trim();
+    var total = Math.max(0, Math.round(Number(order.total) || 0));
+    if (!oid || !tok) return "";
+    return "SH1:" + oid + ":" + pid + ":" + tok + ":" + total;
+  }
+
+  function parseReceiptClaim(raw) {
+    var text = String(raw || "").trim();
+    if (!text) return null;
+    if (text.indexOf("SH1:") === 0) {
+      var parts = text.split(":");
+      if (parts.length < 5) return null;
+      return {
+        version: parts[0],
+        id: parts[1],
+        purchaseId: parts[2],
+        token: parts[3],
+        total: Number(parts[4]) || 0
+      };
+    }
+    // Plain codes: order id, purchase id, or token fragment.
+    return { id: "", purchaseId: text, token: text, total: 0, loose: true };
+  }
+
+  function findOrderByReceipt(raw) {
+    var hit = parseReceiptClaim(raw);
+    if (!hit) return null;
+    var rows = localOrders() || [];
+    var found = null;
+    rows.some(function (order) {
+      if (!order) return false;
+      if (!hit.loose) {
+        if (order.id === hit.id && String(order.token || "") === hit.token) {
+          found = order;
+          return true;
+        }
+      }
+      var q = String(hit.purchaseId || hit.token || "").toLowerCase();
+      if (!q) return false;
+      if (String(order.id || "").toLowerCase() === q) { found = order; return true; }
+      if (String(order.purchaseId || "").toLowerCase() === q) { found = order; return true; }
+      if (String(order.token || "").toLowerCase() === q) { found = order; return true; }
+      return false;
+    });
+    return found;
+  }
+
+  function payLabel(pay, lang) {
+    var map = {
+      efectivo: { es: "Efectivo", en: "Cash", fr: "Espèces" },
+      tarjeta: { es: "Tarjeta", en: "Card", fr: "Carte" },
+      zelle: { es: "Zelle / QR", en: "Zelle / QR", fr: "Zelle / QR" },
+      mostrador: { es: "Mostrador", en: "Counter", fr: "Comptoir" }
+    };
+    var row = map[pay] || { es: pay || "", en: pay || "", fr: pay || "" };
+    if (lang === "en") return row.en;
+    if (lang === "fr") return row.fr;
+    return row.es;
+  }
+
   function postOrder(order) {
     if (!order.token) order.token = Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+    if (!order.purchaseId) order.purchaseId = newPurchaseId();
     rememberOrder(order);
     return fetch("/api/orders", {
       method: "POST",
@@ -2154,6 +2220,10 @@
     saveProfile: saveProfile,
     localOrders: localOrders,
     postOrder: postOrder,
+    receiptClaim: receiptClaim,
+    parseReceiptClaim: parseReceiptClaim,
+    findOrderByReceipt: findOrderByReceipt,
+    payLabel: payLabel,
     loadOrders: loadOrders,
     refreshMine: refreshMine,
     patchOrder: patchOrder,
