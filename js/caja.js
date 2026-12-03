@@ -11,6 +11,7 @@
     fillPrices();
     refresh();
     refreshChat();
+    armRealtime();
     // Map must init after desk is visible or Leaflet gets a 0×0 box.
     setTimeout(mountMap, 40);
   }
@@ -20,6 +21,8 @@
   var expanded = {};
   var allOrders = [];
   var ledgerRange = "day";
+  var seenKitchen = {};
+  var stopRealtime = null;
 
   function escapeHtml(value) {
     return String(value || "")
@@ -227,14 +230,22 @@
     var guest = order.guest || {};
     var title = dishTitle(order);
     var delay = Math.min(index || 0, 8) * 55;
+    var kitchen = "";
+    if (order.kitchenNote) {
+      kitchen = '<p class="ticket-kitchen is-notes">Cocina: ' + escapeHtml(order.kitchenNote) + "</p>";
+    } else if (order.kitchenResult === "ok" && order.status === "lista") {
+      kitchen = '<p class="ticket-kitchen is-ok">Cocina: finalizado con éxito</p>';
+    }
     return (
       '<article class="ticket' + (open ? " is-open" : "") + (order.paid ? " is-paid" : "") +
+        (order.kitchenResult === "notes" ? " has-notes" : "") +
         '" data-order="' + escapeHtml(order.id) + '" style="--delay:' + delay + 'ms">' +
         '<button type="button" class="ticket-hit" data-expand="' + escapeHtml(order.id) + '" aria-expanded="' + (open ? "true" : "false") + '">' +
           '<div class="ticket-rail">' +
             '<span class="ticket-id">' + escapeHtml(order.id) + "</span>" +
             '<span class="badge status-' + escapeHtml(order.status || "") + '">' + escapeHtml(statusLabel(order)) + "</span>" +
             (order.paid ? '<span class="badge badge-paid">Pagado</span>' : '<span class="badge badge-wait">Por cobrar</span>') +
+            (order.kitchenResult === "notes" ? '<span class="badge badge-notes">Notas</span>' : "") +
           "</div>" +
           '<h3 class="ticket-dish">' + escapeHtml(title) + "</h3>" +
           '<p class="ticket-meta">' +
@@ -242,6 +253,7 @@
             (guest.phone ? " · " + escapeHtml(guest.phone) : "") +
             " · " + escapeHtml(when(order)) +
           "</p>" +
+          kitchen +
           '<p class="ticket-sum">' +
             escapeHtml(whereLine(order)) + " · <b>" + SH.money(order.total) + "</b> · " + escapeHtml(order.pay || "") +
           "</p>" +
@@ -253,6 +265,64 @@
         "</div>" +
       "</article>"
     );
+  }
+
+  function toast(message, kind) {
+    var box = document.getElementById("toasts");
+    if (!box || !message) return;
+    var node = document.createElement("div");
+    node.className = "toast" + (kind ? " is-" + kind : "");
+    node.textContent = message;
+    box.appendChild(node);
+    setTimeout(function () {
+      node.classList.add("is-out");
+      setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 320);
+    }, 4200);
+  }
+
+  function notifyKitchen(rows) {
+    var boot = !Object.keys(seenKitchen).length;
+    (rows || []).forEach(function (order) {
+      if (!order || !order.id) return;
+      var sig = (order.status || "") + "|" + (order.kitchenResult || "") + "|" + (order.kitchenNote || "");
+      var prev = seenKitchen[order.id];
+      seenKitchen[order.id] = sig;
+      if (boot || !prev || prev === sig) return;
+      var name = (order.guest && order.guest.name) || order.id;
+      if (order.status === "plancha") toast(name + " — cocina preparando", "prep");
+      else if (order.kitchenResult === "notes") toast(name + " — listo CON NOTAS: " + (order.kitchenNote || ""), "notes");
+      else if (order.status === "lista") toast(name + " — finalizado con éxito", "ok");
+    });
+  }
+
+  function paintDash(live) {
+    var queue = live.filter(function (o) { return o.status === "nueva" && o.paid; });
+    var prep = live.filter(function (o) { return o.status === "plancha"; });
+    var ready = live.filter(function (o) { return o.status === "lista"; });
+    var notes = live.filter(function (o) { return o.kitchenResult === "notes"; });
+    var q = document.getElementById("stat-queue");
+    var p = document.getElementById("stat-prep");
+    var r = document.getElementById("stat-ready");
+    var n = document.getElementById("stat-notes");
+    if (q) q.textContent = String(queue.length);
+    if (p) p.textContent = String(prep.length);
+    if (r) r.textContent = String(ready.length);
+    if (n) n.textContent = String(notes.length);
+    var box = document.getElementById("dash-queue");
+    if (!box) return;
+    var lane = queue.concat(prep).concat(ready);
+    box.innerHTML = lane.length ? lane.map(function (order) {
+      var tone = order.status === "lista" ? "ready" : order.status === "plancha" ? "prep" : "queue";
+      return (
+        '<article class="dash-card is-' + tone + '">' +
+          '<p class="dash-id">' + escapeHtml(order.id) + "</p>" +
+          '<h3>' + escapeHtml(dishTitle(order)) + "</h3>" +
+          '<p>' + escapeHtml((order.guest && order.guest.name) || "—") + " · " + escapeHtml(statusLabel(order)) + "</p>" +
+          (order.kitchenNote ? '<p class="dash-note">' + escapeHtml(order.kitchenNote) + "</p>" : "") +
+          '<p class="dash-total">' + SH.money(order.total) + "</p>" +
+        "</article>"
+      );
+    }).join("") : '<p class="empty dash-empty">Cola limpia. Cuando cocina mueva un pedido, aparece aquí al instante.</p>';
   }
 
   function startOfDay(d) {
@@ -355,21 +425,33 @@
     box.innerHTML = live.length
       ? live.map(function (order, i) { return orderCard(order, true, i); }).join("")
       : '<p class="empty">Todavía no entra nadie.</p>';
+    paintDash(live);
+    notifyKitchen(live);
     paintLedger();
     paintMap(live);
+    var dot = document.getElementById("live-dot");
+    if (dot) {
+      dot.classList.remove("is-blink");
+      void dot.offsetWidth;
+      dot.classList.add("is-blink");
+    }
   }
 
   function refresh() {
-    SH.loadOrders().then(paint);
+    return SH.loadOrders().then(paint);
   }
 
-  if (typeof SH.onHouseChange === "function") {
-    SH.onHouseChange(function (event) {
-      var key = event && event.detail && event.detail.key;
-      if (!key || key === "sh.orders" || key === "sh.prices" || key === "sh.settings") {
+  function armRealtime() {
+    if (stopRealtime) return;
+    if (typeof SH.startRealtime === "function") {
+      stopRealtime = SH.startRealtime(function () {
         if (!document.getElementById("desk").hidden) refresh();
-      }
-    });
+      }, { visibleMs: 1500, hiddenMs: 7000 });
+    } else if (typeof SH.onHouseChange === "function") {
+      SH.onHouseChange(function () {
+        if (!document.getElementById("desk").hidden) refresh();
+      });
+    }
   }
 
   function mountMap() {
@@ -541,9 +623,6 @@
 
   if (sessionStorage.getItem("sh.caja") === "1" && sessionStorage.getItem("sh.cajaPin")) openDesk();
   setInterval(function () {
-    if (!document.getElementById("desk").hidden) {
-      refresh();
-      refreshChat();
-    }
+    if (!document.getElementById("desk").hidden) refreshChat();
   }, 4000);
 })();

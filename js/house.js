@@ -542,6 +542,81 @@
     return function () { document.removeEventListener("sh:book", fn); };
   }
 
+  /**
+   * Live sync without full reload:
+   * 1) BroadcastChannel + storage (same origin tabs)
+   * 2) Adaptive polling (fast when tab visible)
+   * 3) SSE /api/stream when house server is up (LAN)
+   */
+  function startRealtime(onTick, opts) {
+    opts = opts || {};
+    var visibleMs = opts.visibleMs || 1600;
+    var hiddenMs = opts.hiddenMs || 8000;
+    var timer = null;
+    var es = null;
+    var stopped = false;
+    var lastSig = "";
+
+    function signature() {
+      try {
+        return localStorage.getItem("sh.orders") || "";
+      } catch (e) {
+        return "";
+      }
+    }
+
+    function fire(reason) {
+      if (stopped) return;
+      var sig = signature();
+      if (reason !== "ping" && sig === lastSig && reason === "poll") return;
+      if (reason !== "ping") lastSig = sig;
+      try { onTick({ reason: reason }); } catch (e) {}
+    }
+
+    function schedule() {
+      if (stopped) return;
+      clearTimeout(timer);
+      var ms = document.hidden ? hiddenMs : visibleMs;
+      timer = setTimeout(function () {
+        fire("poll");
+        schedule();
+      }, ms);
+    }
+
+    function openStream() {
+      if (stopped || typeof EventSource === "undefined") return;
+      var pin = "";
+      try { pin = staffPin() || ""; } catch (e) {}
+      if (!pin) return;
+      try {
+        if (es) es.close();
+        es = new EventSource("/api/stream?pin=" + encodeURIComponent(pin));
+        es.addEventListener("orders", function () { fire("sse"); });
+        es.addEventListener("ping", function () { /* keepalive */ });
+        es.onerror = function () {
+          try { es.close(); } catch (e) {}
+          es = null;
+          setTimeout(openStream, 5000);
+        };
+      } catch (e) {}
+    }
+
+    onHouseChange(function () { fire("bus"); });
+    document.addEventListener("visibilitychange", function () {
+      schedule();
+      if (!document.hidden) fire("focus");
+    });
+    schedule();
+    openStream();
+    fire("boot");
+
+    return function stop() {
+      stopped = true;
+      clearTimeout(timer);
+      try { if (es) es.close(); } catch (e) {}
+    };
+  }
+
   function settings() {
     var saved = read("sh.settings", {});
     var google = typeof saved.googleClientId === "string" ? saved.googleClientId.trim() : "";
@@ -1100,6 +1175,7 @@
     newId: newId,
     pullBook: pullBook,
     pushBook: pushBook,
-    onHouseChange: onHouseChange
+    onHouseChange: onHouseChange,
+    startRealtime: startRealtime
   };
 })();

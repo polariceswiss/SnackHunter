@@ -14,6 +14,7 @@
   var rows = [];
   var chatSeen = 0;
   var deskReady = false;
+  var stopRealtime = null;
   var serialPort = null;
   var serialWriter = null;
   var cfg = loadCfg();
@@ -97,9 +98,13 @@
       tickClock();
       setInterval(tickClock, 1000);
       refresh();
-      setInterval(refresh, POLL_MS);
       refreshChat();
       setInterval(refreshChat, 2500);
+      if (!stopRealtime && typeof SH.startRealtime === "function") {
+        stopRealtime = SH.startRealtime(function () {
+          if (deskReady) refresh();
+        }, { visibleMs: POLL_MS, hiddenMs: 7000 });
+      }
     }
     if (lock && !lock.hidden) {
       lock.classList.add("is-leaving");
@@ -125,12 +130,32 @@
     }, STAR_MS);
   }
 
-  function setStatus(id, status) {
+  var noteOrderId = "";
+
+  function setStatus(id, patch, starLabel) {
     if (!window.SH || typeof SH.patchOrder !== "function") return;
-    return SH.patchOrder(id, { status: status }).then(function () {
-      if (status === "lista") showStar("¡Listo!");
+    var body = typeof patch === "string" ? { status: patch } : (patch || {});
+    return SH.patchOrder(id, body).then(function () {
+      if (starLabel) showStar(starLabel);
+      else if (body.status === "lista") showStar("¡Listo!");
       return refresh();
     });
+  }
+
+  function openNoteModal(id) {
+    noteOrderId = id;
+    var order = findOrder(id);
+    if ($("note-title")) {
+      $("note-title").textContent = (order && order.guest && order.guest.name) || id;
+    }
+    if ($("note-text")) $("note-text").value = (order && order.kitchenNote) || "";
+    if ($("note-modal")) $("note-modal").hidden = false;
+    setTimeout(function () { if ($("note-text")) $("note-text").focus(); }, 40);
+  }
+
+  function closeNoteModal() {
+    noteOrderId = "";
+    if ($("note-modal")) $("note-modal").hidden = true;
   }
 
   function rememberPin(pin) {
@@ -175,7 +200,9 @@
     });
   }
 
-  if (window.SH && typeof SH.onHouseChange === "function") {
+  if (window.SH && typeof SH.startRealtime === "function") {
+    // armed in openDesk via flag
+  } else if (window.SH && typeof SH.onHouseChange === "function") {
     SH.onHouseChange(function (event) {
       var key = event && event.detail && event.detail.key;
       if (!key || key === "sh.orders") {
@@ -287,14 +314,18 @@
       var badge = order.status === "plancha" ? '<span class="badge plancha">Preparando</span>' :
         order.status === "lista" ? '<span class="badge lista">Listo</span>' :
         '<span class="badge paid">Pagado</span>';
-      var actions = '';
+      var actions = "";
       if (order.status === "nueva" || order.status === "plancha") {
         if (order.status !== "plancha") {
-          actions += '<button type="button" data-prep="' + order.id + '">Preparar</button>';
+          actions += '<button type="button" data-prep="' + order.id + '">Preparar pedido</button>';
         }
-        actions += '<button type="button" class="ready" data-ready="' + order.id + '">Listo</button>';
+        actions += '<button type="button" class="ready" data-ready="' + order.id + '">Finalizar con éxito</button>';
+        actions += '<button type="button" class="ghost notes" data-notes="' + order.id + '">Finalizar con notas</button>';
       }
       actions += '<button class="ghost" type="button" data-print="' + order.id + '">Imprimir</button>';
+      var kitchenBit = order.kitchenNote
+        ? '<p class="kitchen-note">Nota a caja: ' + escapeHtml(order.kitchenNote) + "</p>"
+        : "";
       return (
         '<article class="ticket-card' +
           (order.status === "nueva" ? " is-hot" : "") +
@@ -309,6 +340,7 @@
           '<p class="who">' + escapeHtml((order.guest && order.guest.name) || "—") + "</p>" +
           '<p class="meta">' + escapeHtml(order.id) + " · " + escapeHtml(where(order)) + " · " + when(order) + "</p>" +
           "<ol>" + renderItems(lines, order.status === "plancha" || lines.some(function (r) { return r.expand; })) + "</ol>" +
+          kitchenBit +
           '<p class="total-line">' + money(order.total) + "</p>" +
           '<div class="actions">' + actions + "</div>" +
         "</article>"
@@ -545,12 +577,21 @@
   $("rail").addEventListener("click", function (event) {
     var prep = event.target.closest("button[data-prep]");
     if (prep) {
-      setStatus(prep.getAttribute("data-prep"), "plancha");
+      setStatus(prep.getAttribute("data-prep"), { status: "plancha", kitchenResult: "prep" }, "Preparar");
       return;
     }
     var ready = event.target.closest("button[data-ready]");
     if (ready) {
-      setStatus(ready.getAttribute("data-ready"), "lista");
+      setStatus(ready.getAttribute("data-ready"), {
+        status: "lista",
+        kitchenResult: "ok",
+        kitchenNote: ""
+      }, "¡Listo!");
+      return;
+    }
+    var notes = event.target.closest("button[data-notes]");
+    if (notes) {
+      openNoteModal(notes.getAttribute("data-notes"));
       return;
     }
     var btn = event.target.closest("button[data-print]");
@@ -558,6 +599,26 @@
     var order = findOrder(btn.getAttribute("data-print"));
     if (order) printTicket(order);
   });
+
+  if ($("note-cancel")) $("note-cancel").addEventListener("click", closeNoteModal);
+  if ($("note-modal")) {
+    $("note-modal").addEventListener("click", function (event) {
+      if (event.target === $("note-modal")) closeNoteModal();
+    });
+  }
+  if ($("note-form")) {
+    $("note-form").addEventListener("submit", function (event) {
+      event.preventDefault();
+      var text = ($("note-text") && $("note-text").value || "").trim();
+      if (!noteOrderId || !text) return;
+      setStatus(noteOrderId, {
+        status: "lista",
+        kitchenResult: "notes",
+        kitchenNote: text
+      }, "Con notas");
+      closeNoteModal();
+    });
+  }
 
   $("settings").addEventListener("click", function (event) {
     if (event.target === $("settings")) { saveCfg(readSettingsForm()); closeSettings(); }

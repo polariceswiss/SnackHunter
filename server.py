@@ -17,10 +17,26 @@ DATA = os.path.join(ROOT, "data", "orders.json")
 BOOK = os.path.join(ROOT, "data", "book.json")
 CHAT = os.path.join(ROOT, "data", "chat.json")
 LOCK = threading.Lock()
+STREAM_LOCK = threading.Lock()
+STREAM_CLIENTS = []
+ORDERS_REV = 0
 DEFAULT_PIN = "3799"
 STATUSES = {"nueva", "plancha", "carrito", "lista", "entregada", "recogida", "cancelada"}
 PAYS = {"efectivo", "tarjeta", "zelle", "mostrador"}
 CHAT_ROLES = {"boss", "crew"}
+
+
+def _notify_orders():
+    global ORDERS_REV
+    with STREAM_LOCK:
+        ORDERS_REV += 1
+        rev = ORDERS_REV
+        clients = list(STREAM_CLIENTS)
+    for queue in clients:
+        try:
+            queue.put_nowait(rev)
+        except Exception:
+            pass
 
 
 def _load_dotenv():
@@ -101,6 +117,9 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/book":
             self._json(200, {"prices": self._book().get("prices") or {}, "settings": self._public_settings()})
             return
+        if path == "/api/stream":
+            self._stream_orders()
+            return
         prefix = "/api/orders/"
         if path.startswith(prefix):
             oid = path[len(prefix):]
@@ -152,6 +171,7 @@ class Handler(SimpleHTTPRequestHandler):
             rows = [row for row in self._read() if row.get("id") != order["id"]]
             rows.insert(0, order)
             self._write(rows[:200])
+        _notify_orders()
         self._json(200, order)
 
     def _post_chat(self):
@@ -235,6 +255,12 @@ class Handler(SimpleHTTPRequestHandler):
             change["status"] = patch["status"]
         if "paid" in patch:
             change["paid"] = bool(patch["paid"])
+        if "kitchenNote" in patch:
+            change["kitchenNote"] = str(patch.get("kitchenNote") or "").strip()[:400]
+        if "kitchenResult" in patch:
+            result = str(patch.get("kitchenResult") or "").strip().lower()
+            if result in {"ok", "notes", "prep"}:
+                change["kitchenResult"] = result
         if not change:
             self._json(400, {"error": "mal"})
             return
@@ -251,7 +277,46 @@ class Handler(SimpleHTTPRequestHandler):
                 self._json(404, {"error": "no está"})
                 return
             self._write(rows)
+        _notify_orders()
         self._json(200, found)
+
+    def _stream_orders(self):
+        """SSE keepalive for caja/cocina — pin via query (EventSource cannot set headers)."""
+        import queue
+        pin = (parse_qs(urlparse(self.path).query).get("pin") or [""])[0]
+        try:
+            ok = hmac.compare_digest(pin.encode("utf-8"), self._pin().encode("utf-8"))
+        except (TypeError, ValueError):
+            ok = False
+        if not ok:
+            self._json(401, {"error": "clave"})
+            return
+        q = queue.Queue(maxsize=8)
+        with STREAM_LOCK:
+            STREAM_CLIENTS.append(q)
+            rev = ORDERS_REV
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        try:
+            self.wfile.write(("event: orders\ndata: {{\"rev\": %d}}\n\n" % rev).encode("utf-8"))
+            self.wfile.flush()
+            while True:
+                try:
+                    nxt = q.get(timeout=12)
+                    self.wfile.write(("event: orders\ndata: {{\"rev\": %d}}\n\n" % int(nxt)).encode("utf-8"))
+                    self.wfile.flush()
+                except queue.Empty:
+                    self.wfile.write(b"event: ping\ndata: {}\n\n")
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+        finally:
+            with STREAM_LOCK:
+                if q in STREAM_CLIENTS:
+                    STREAM_CLIENTS.remove(q)
 
     def _pin(self):
         settings = self._book().get("settings") or {}

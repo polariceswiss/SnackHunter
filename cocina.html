@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/cocina.css?v=7">
+  <link rel="stylesheet" href="css/cocina.css?v=8">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -63,6 +63,20 @@
         <p id="star-label" class="star-label">Listo</p>
       </div>
     </section>
+
+    <div id="note-modal" class="note-modal" hidden>
+      <form id="note-form" class="note-sheet">
+        <p class="kicker">Finalizar con notas</p>
+        <h2 id="note-title">Pedido</h2>
+        <label>Qué debe ver la caja
+          <textarea id="note-text" rows="4" maxlength="400" placeholder="Ej. sin cebolla, esperar 2 min, falta pepinillo…" required></textarea>
+        </label>
+        <div class="note-actions">
+          <button type="button" id="note-cancel" class="ghost-btn">Cancelar</button>
+          <button type="submit">Enviar a caja</button>
+        </div>
+      </form>
+    </div>
 
     <div class="desk-grid">
       <section class="rail-wrap">
@@ -139,7 +153,7 @@
   </aside>
 
   <iframe id="print-frame" class="print-frame" title="ticket"></iframe>
-  <script src="js/house.js?v=28"></script>
-  <script src="js/cocina.js?v=9"></script>
+  <script src="js/house.js?v=29"></script>
+  <script src="js/cocina.js?v=10"></script>
 </body>
 </html>

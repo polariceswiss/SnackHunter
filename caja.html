@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=6">
+  <link rel="stylesheet" href="css/caja.css?v=7">
 </head>
 <body>
   <main id="lock">
@@ -32,13 +32,28 @@
   <div id="desk" hidden>
     <header>
       <strong>The Big Boss</strong>
+      <span id="live-dot" class="live-dot" title="Tiempo real">Live</span>
       <a id="open-cocina" href="cocina.html" target="_blank" rel="noopener">Abrir Kitchen Crew</a>
       <button id="chat-toggle" type="button">Chat</button>
       <button id="out" type="button">Cerrar</button>
     </header>
+    <div id="toasts" class="toasts" aria-live="polite"></div>
 
     <div class="desk-layout">
       <div class="desk-main">
+        <section class="dash" id="dash">
+          <div class="dash-head">
+            <p class="kicker">Panel</p>
+            <h2>Cola en vivo.</h2>
+          </div>
+          <div class="dash-stats">
+            <article class="stat"><b id="stat-queue">0</b><span>En cola</span></article>
+            <article class="stat"><b id="stat-prep">0</b><span>Preparando</span></article>
+            <article class="stat"><b id="stat-ready">0</b><span>Listos</span></article>
+            <article class="stat"><b id="stat-notes">0</b><span>Con notas</span></article>
+          </div>
+          <div id="dash-queue" class="dash-queue"></div>
+        </section>
         <section class="board">
           <div>
             <p class="kicker">Pedidos vivos</p>
@@ -125,7 +140,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=28"></script>
-  <script src="js/caja.js?v=12"></script>
+  <script src="js/house.js?v=29"></script>
+  <script src="js/caja.js?v=13"></script>
 </body>
 </html>

@@ -589,6 +589,53 @@ html, body {
   text-shadow: 0 8px 30px rgba(0, 0, 0, 0.5);
 }
 
+.kitchen-note {
+  margin: 0.25rem 0 0;
+  color: #ffb087;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: 0.9rem;
+}
+.note-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  display: grid;
+  place-content: center;
+  padding: 1rem;
+  background: rgba(5, 4, 3, 0.72);
+}
+.note-sheet {
+  width: min(26rem, 100%);
+  display: grid;
+  gap: 0.65rem;
+  padding: 1.2rem;
+  border-radius: 1.15rem;
+  background: linear-gradient(165deg, #241c16, #100e0c);
+  border: 1px solid rgba(232, 145, 58, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+.note-sheet h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.5rem;
+}
+.note-sheet textarea {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--paper);
+  padding: 0.75rem;
+  font: inherit;
+  resize: vertical;
+}
+.note-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
 .ticket-card .ord {
   position: static;
   font-family: var(--display);
