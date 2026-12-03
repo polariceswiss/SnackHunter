@@ -1369,21 +1369,59 @@
     });
   }
 
-  /** Undo accidental close — bring ticket back to the live board. */
+  /** Undo accidental close — restore a clear live kitchen/caja state (prep vs listo). */
   function reopenOrder(id) {
     var hit = (localOrders() || []).find(function (o) { return o && o.id === id; });
+    var prev = hit && hit.previousStatus;
+    var result = hit && String(hit.kitchenResult || "").toLowerCase();
     var back = "lista";
-    if (hit && hit.previousStatus && hit.previousStatus !== "recogida" && hit.previousStatus !== "entregada" && hit.previousStatus !== "cancelada") {
-      back = hit.previousStatus;
+
+    if (prev === "plancha" || prev === "nueva" || prev === "lista") {
+      back = prev;
+    } else if (result === "ok" || result === "notes") {
+      back = "lista";
+    } else if (result === "prep" || prev === "plancha") {
+      back = "plancha";
+    } else if (hit && hit.kitchenSent) {
+      back = "nueva";
     } else if (hit && !hit.kitchenSent) {
       back = "nueva";
     }
-    return patchOrder(id, {
+
+    var patch = {
       status: back,
       closedAt: "",
       closedAs: "",
       previousStatus: ""
-    });
+    };
+
+    if (back === "lista") {
+      // Ready again — both desks must agree it's LISTO.
+      patch.kitchenSent = true;
+      patch.kitchenResult = result === "notes" ? "notes" : "ok";
+      if (!(hit && hit.readyAt)) patch.readyAt = new Date().toISOString();
+      patch.paid = true;
+    } else if (back === "plancha") {
+      // Still cooking — cocina shows Preparando, caja lane Preparando.
+      patch.kitchenSent = true;
+      patch.kitchenResult = "prep";
+      if (!(hit && hit.prepStartedAt)) patch.prepStartedAt = new Date().toISOString();
+      patch.readyAt = "";
+      patch.paid = true;
+    } else if (hit && hit.kitchenSent) {
+      // Por preparar en cola de cocina.
+      patch.kitchenSent = true;
+      patch.kitchenResult = "";
+      patch.readyAt = "";
+      patch.paid = true;
+    } else {
+      // Still in caja, not sent to kitchen yet.
+      patch.kitchenSent = false;
+      patch.kitchenResult = "";
+      patch.readyAt = "";
+    }
+
+    return patchOrder(id, patch);
   }
 
   function patchOrder(id, patch) {

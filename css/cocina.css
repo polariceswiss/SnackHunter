@@ -1,14 +1,16 @@
 :root {
+  /* Default = current SnackHunter desk: black glass + warm ember */
   --ink: #080706;
   --ink-2: #100e0c;
   --panel: #171410;
   --panel-2: #1f1a15;
-  --paper: #f4efe6;
+  --paper: #f3eee6;
   --ember: #e8913a;
   --ember-deep: #c45c2a;
   --sage: #4f8f62;
-  --mute: rgba(244, 239, 230, 0.58);
-  --line: rgba(244, 239, 230, 0.1);
+  --mustard: #e0a84a;
+  --mute: rgba(243, 238, 230, 0.58);
+  --line: rgba(243, 238, 230, 0.1);
   --display: "Syne", sans-serif;
   --serif: "Fraunces", serif;
   --sans: "Outfit", sans-serif;
@@ -17,45 +19,45 @@
   --radius-scale: 1;
   font-size: calc(16px * var(--text-scale));
 }
-html[data-cocina-skin="sage"] {
-  --ember: #4f8f62;
-  --ember-deep: #2f6b45;
-  --ink: #0c1210;
-  --ink-2: #101814;
-  --panel: #14201a;
-  --panel-2: #1b2a22;
-}
-html[data-cocina-skin="midnight"] {
-  --ember: #6ea8ff;
-  --ember-deep: #3d6fbf;
-  --ink: #070b14;
-  --ink-2: #0b1220;
-  --panel: #121a2a;
-  --panel-2: #182338;
-  --paper: #e8eef8;
+/* Skins stay on black glass — only accent / panel warmth changes (matches caja now). */
+html[data-cocina-skin="ember"] {
+  --ember: #e8913a;
+  --ember-deep: #c45c2a;
+  --panel: #171410;
+  --panel-2: #1f1a15;
 }
 html[data-cocina-skin="mustard"] {
-  --ember: #d4a017;
-  --ember-deep: #a67c00;
-  --ink: #14110a;
-  --ink-2: #1a160e;
-  --panel: #1c1810;
-  --panel-2: #262014;
+  --ember: #e0a84a;
+  --ember-deep: #c48c2e;
+  --ink: #0a0908;
+  --ink-2: #14110e;
+  --panel: #1a1714;
+  --panel-2: #221e19;
 }
-html[data-cocina-skin="paper"] {
-  --ember: #c45c2a;
-  --ember-deep: #9a3f18;
-  --ink: #f4efe6;
-  --ink-2: #ebe4d8;
-  --panel: #efe8dc;
-  --panel-2: #e5dccb;
-  --paper: #1a1510;
-  --mute: rgba(26, 21, 16, 0.58);
-  --line: rgba(26, 21, 16, 0.12);
+html[data-cocina-skin="sage"] {
+  --ember: #5fbf78;
+  --ember-deep: #3d8f55;
+  --ink: #080b09;
+  --ink-2: #0e1411;
+  --panel: #121814;
+  --panel-2: #1a221c;
 }
-html[data-cocina-skin="paper"] body,
-html[data-cocina-skin="paper"] .desk {
-  color: #1a1510;
+html[data-cocina-skin="char"] {
+  --ember: #c9b8a4;
+  --ember-deep: #8a7a6a;
+  --ink: #050504;
+  --ink-2: #0c0b0a;
+  --panel: #12100e;
+  --panel-2: #1a1714;
+  --paper: #efe8dc;
+}
+html[data-cocina-skin="copper"] {
+  --ember: #d4784a;
+  --ember-deep: #a8522e;
+  --ink: #0a0706;
+  --ink-2: #140e0c;
+  --panel: #1a1410;
+  --panel-2: #241a14;
 }
 .ticket-card,
 .settings-sheet,
@@ -270,11 +272,11 @@ html, body {
   background: var(--ember);
   border-color: transparent;
 }
-.desk-tab.has-pend {
-  border-color: rgba(79, 143, 98, 0.55);
-  box-shadow: 0 0 0 1px rgba(79, 143, 98, 0.25);
+/* Badge only — never looks like the active tab (active = .is-on). */
+.desk-tab.has-pend:not(.is-on) {
+  border-color: rgba(95, 191, 120, 0.35);
 }
-.desk-tab.has-pend .tab-count {
+.desk-tab.has-pend:not(.is-on) .tab-count {
   background: #4f8f62;
   color: #f4efe6;
 }

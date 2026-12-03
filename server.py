@@ -487,7 +487,8 @@ class Handler(SimpleHTTPRequestHandler):
             change["kitchenNote"] = str(patch.get("kitchenNote") or "").strip()[:400]
         if "kitchenResult" in patch:
             result = str(patch.get("kitchenResult") or "").strip().lower()
-            if result in {"ok", "notes", "prep"}:
+            # Allow "" to clear (e.g. reopen back to cola por preparar).
+            if result in {"ok", "notes", "prep", ""}:
                 change["kitchenResult"] = result
         if "kitchenSent" in patch:
             change["kitchenSent"] = bool(patch.get("kitchenSent"))

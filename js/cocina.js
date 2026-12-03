@@ -57,6 +57,14 @@
     return { skin: "ember", textScale: 1, radiusScale: 1, accent: "", density: "cozy" };
   }
 
+  function normalizeSkin(name) {
+    var allowed = { ember: 1, mustard: 1, sage: 1, char: 1, copper: 1 };
+    // Migrate retired skins (midnight/paper) onto the current black-glass set.
+    if (name === "midnight") return "char";
+    if (name === "paper") return "mustard";
+    return allowed[name] ? name : "ember";
+  }
+
   function loadCfg() {
     try { return Object.assign(defaults(), JSON.parse(localStorage.getItem(STORE) || "{}")); }
     catch (e) { return defaults(); }
@@ -108,7 +116,8 @@
 
   function applyTheme() {
     var root = document.documentElement;
-    root.setAttribute("data-cocina-skin", theme.skin || "ember");
+    theme.skin = normalizeSkin(theme.skin || "ember");
+    root.setAttribute("data-cocina-skin", theme.skin);
     root.style.setProperty("--text-scale", String(theme.textScale || 1));
     root.style.setProperty("--radius-scale", String(theme.radiusScale || 1));
     if (theme.accent) root.style.setProperty("--ember", theme.accent);
@@ -248,8 +257,14 @@
     paintAll();
   }
 
-  function switchView(name) {
-    activeView = name === "pendientes" ? "pendientes" : "cola";
+  function switchView(name, opts) {
+    opts = opts || {};
+    // Pendientes is manual-only. Events (pedido nuevo / listo / reactivar) never force that tab.
+    if (name === "pendientes" && !opts.manual) {
+      name = activeView || "cola";
+    }
+    if (name !== "pendientes") name = "cola";
+    activeView = name;
     document.querySelectorAll("#cocina-tabs .desk-tab").forEach(function (btn) {
       var on = btn.getAttribute("data-view") === activeView;
       btn.classList.toggle("is-on", on);
@@ -258,6 +273,10 @@
     document.querySelectorAll("[data-view-panel]").forEach(function (panel) {
       panel.hidden = panel.getAttribute("data-view-panel") !== activeView;
     });
+  }
+
+  function stayOnCola() {
+    if (activeView !== "cola") switchView("cola");
   }
 
   function paintTabCounts() {
@@ -469,9 +488,26 @@
       var was = seen[order.id];
       seen[order.id] = { status: order.status, paid: !!order.paid, kitchenSent: !!order.kitchenSent };
       if (firstBoot) return;
+      var live = order.status === "nueva" || order.status === "plancha" || order.status === "lista";
+      var wasClosed = was && (was.status === "recogida" || was.status === "entregada" || was.status === "cancelada");
       // Only caja "Enviar a cocina" → flash + silent auto-print on kitchen printer.
       var justSent = order.kitchenSent && (!was || !was.kitchenSent);
-      if (justSent) showFlash(order);
+      if (justSent) {
+        stayOnCola();
+        showFlash(order);
+        return;
+      }
+      // Reactivado desde caja: cocina debe ver si es por preparar o ya listo.
+      if (wasClosed && live) {
+        stayOnCola();
+        if (order.status === "lista") showStar("Listo · reactivado");
+        else if (order.status === "plancha") showStar("Preparando · reactivado");
+        else showStar("Cola · reactivado");
+      }
+      // Nuevo listo mientras miras pendientes: badge sube, no se cambia de tab.
+      if (was && was.status !== "lista" && order.status === "lista") {
+        // leave activeView alone — never auto-open pendientes
+      }
     });
   }
 
@@ -967,7 +1003,7 @@
   function readLookForm() {
     var skinNode = document.querySelector(".skin-card.is-on");
     return {
-      skin: skinNode ? skinNode.getAttribute("data-skin") : (theme.skin || "ember"),
+      skin: normalizeSkin(skinNode ? skinNode.getAttribute("data-skin") : (theme.skin || "ember")),
       textScale: Number($("text-scale") && $("text-scale").value) || 1,
       radiusScale: Number($("radius-scale") && $("radius-scale").value) || 1,
       accent: ($("accent-color") && $("accent-color").value) || "",
@@ -1087,7 +1123,7 @@
     cocinaTabs.addEventListener("click", function (event) {
       var tab = event.target.closest("[data-view]");
       if (!tab) return;
-      switchView(tab.getAttribute("data-view"));
+      switchView(tab.getAttribute("data-view"), { manual: true });
     });
   }
 
@@ -1155,7 +1191,7 @@
           showStar("¡Listo!");
           return refresh();
         }).then(function () {
-          switchView("cola");
+          stayOnCola();
         });
       });
       return;
@@ -1200,7 +1236,7 @@
           showStar("Con notas");
           return refresh();
         }).then(function () {
-          switchView("cola");
+          stayOnCola();
         });
       });
     });

@@ -1148,12 +1148,27 @@
     var reopen = event.target.closest("[data-reopen]");
     if (reopen) {
       var rid = reopen.getAttribute("data-reopen");
+      var before = (allOrders || []).find(function (o) { return o && o.id === rid; });
       var reopenFn = typeof SH.reopenOrder === "function"
         ? SH.reopenOrder(rid)
-        : SH.patchOrder(rid, { status: "lista", closedAt: "", closedAs: "", previousStatus: "" });
+        : SH.patchOrder(rid, {
+          status: "lista",
+          kitchenSent: true,
+          kitchenResult: "ok",
+          closedAt: "",
+          closedAs: "",
+          previousStatus: "",
+          paid: true
+        });
       reopenFn.then(function () {
-        toast("Pedido reactivado", "prep");
-        return refresh();
+        return refresh().then(function () {
+          var now = (allOrders || []).find(function (o) { return o && o.id === rid; }) || before;
+          if (now && now.status === "lista") toast("Reactivado · " + rid + " · LISTO", "ok");
+          else if (now && now.status === "plancha") toast("Reactivado · Preparando", "prep");
+          else if (now && now.kitchenSent) toast("Reactivado · En cocina", "prep");
+          else toast("Reactivado · Por despachar", "notes");
+          if (activeTab !== "pedidos") switchTab("pedidos");
+        });
       });
       return;
     }
@@ -1169,11 +1184,14 @@
     var cancelBtn = event.target.closest("button[data-cancel]");
     if (cancelBtn) {
       var xid = cancelBtn.getAttribute("data-cancel");
+      var cancelHit = (allOrders || []).find(function (o) { return o && o.id === xid; });
+      var cancelBack = (cancelHit && cancelHit.status) || "nueva";
+      if (cancelBack === "cancelada" || cancelBack === "recogida" || cancelBack === "entregada") cancelBack = "nueva";
       SH.patchOrder(xid, {
         status: "cancelada",
         closedAt: new Date().toISOString(),
         closedAs: "cancelada",
-        previousStatus: "nueva"
+        previousStatus: cancelBack
       }).then(function () {
         toast("Pedido cancelado", "notes");
         return refresh();
