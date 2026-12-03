@@ -479,11 +479,35 @@
       if (expand) {
         if (row.note) detail += '<span class="note">' + escapeHtml(row.note) + "</span>";
         if (row.parts && row.parts.length) {
-          detail += '<span class="parts">' + escapeHtml(row.parts.join(" · ")) + "</span>";
+          detail += '<ul class="parts-list">' + row.parts.map(function (p) {
+            return "<li>" + escapeHtml(p) + "</li>";
+          }).join("") + "</ul>";
         }
       }
-      return "<li><strong>" + escapeHtml(row.name) + "</strong>" + detail + "</li>";
+      return '<li class="dish-line"><strong>' + escapeHtml(row.name) + "</strong>" + detail + "</li>";
     }).join("");
+  }
+
+  function wrapPrint(text, width) {
+    var w = Math.max(24, Number(width) || 32);
+    var words = String(text || "").split(/\s+/);
+    var lines = [];
+    var cur = "";
+    words.forEach(function (word) {
+      if (!word) return;
+      if (!cur) cur = word;
+      else if ((cur + " " + word).length <= w) cur += " " + word;
+      else {
+        lines.push(cur);
+        cur = word;
+      }
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function paperCols() {
+    return String(cfg.width || "80") === "58" ? 32 : 42;
   }
 
   function showFlash(order) {
@@ -529,8 +553,6 @@
     empty.hidden = true;
     rail.innerHTML = rows.map(function (order, index) {
       var lines = itemLines(order);
-      var title = lines.map(function (row) { return row.name; }).join(" · ") || "Pedido";
-      var open = !!expanded[order.id];
       var badge = order.status === "plancha" ? '<span class="badge plancha">Preparando</span>' :
         order.status === "lista" ? '<span class="badge lista">Listo · caja</span>' :
         '<span class="badge paid">Nuevo</span>';
@@ -552,27 +574,14 @@
           ? '<p class="kitchen-note is-ok">Avisado a caja · esperando cierre</p>'
           : (order.status === "plancha" ? '<p class="kitchen-note is-prep">En plancha · caja lo ve en naranja</p>' : ""));
       var allergy = allergyBanner(order);
-      var allergyBit = allergy
-        ? '<p class="allergy-banner" role="status">' + escapeHtml(allergy) + "</p>"
-        : "";
       var stamp = stampLine(order);
-      var detail =
-        '<div class="ticket-detail' + (open ? " is-open" : "") + '" id="detail-' + order.id + '"' + (open ? "" : " hidden") + ">" +
-          allergyBit +
-          '<p class="detail-kicker">Qué pidió</p>' +
-          "<ol>" + renderItems(lines, true) + "</ol>" +
-          '<p class="detail-meta">' + escapeHtml(where(order)) + " · " + escapeHtml(order.pay || "") + " · " + money(order.total) + "</p>" +
-          (stamp ? '<p class="detail-stamp">' + escapeHtml(stamp) + "</p>" : "") +
-          kitchenBit +
-        "</div>";
       var guestName = ((order.guest && order.guest.name) || "Sin nombre").toUpperCase();
       return (
-        '<article class="ticket-card' +
+        '<article class="ticket-card is-comanda' +
           (order.status === "nueva" ? " is-hot" : "") +
           (order.status === "plancha" ? " is-prep" : "") +
           (order.status === "lista" ? " is-ready" : "") +
           (allergy ? " has-allergy" : "") +
-          (open ? " is-expanded" : "") +
           '" data-id="' + order.id + '" style="--i:' + index + '">' +
           '<div class="ticket-top">' +
             '<span class="ord">#' + ("0" + (index + 1)).slice(-2) + "</span>" +
@@ -581,14 +590,11 @@
           "</div>" +
           '<p class="order-num">' + escapeHtml(order.id) + "</p>" +
           '<p class="who">' + escapeHtml(guestName) + "</p>" +
-          '<h3 class="dish-title">' + escapeHtml(title) + "</h3>" +
-          (allergy && !open ? '<p class="allergy-banner is-compact">' + escapeHtml(allergy) + "</p>" : "") +
           '<p class="meta stamp">' + escapeHtml(stamp || when(order)) + "</p>" +
-          '<p class="meta soft">' + lines.length + (lines.length === 1 ? " ítem" : " ítems") + " · " + escapeHtml(where(order)) + "</p>" +
-          '<button type="button" class="expand-btn" data-expand="' + order.id + '" aria-expanded="' + (open ? "true" : "false") + '">' +
-            (open ? "Cerrar pedido" : "Ver pedido") +
-          "</button>" +
-          detail +
+          '<p class="meta soft">' + escapeHtml(where(order)) + " · " + escapeHtml(order.pay || "") + " · " + money(order.total) + "</p>" +
+          (allergy ? '<p class="allergy-banner is-compact">' + escapeHtml(allergy) + "</p>" : "") +
+          '<ol class="comanda-list">' + renderItems(lines, true) + "</ol>" +
+          kitchenBit +
           '<div class="actions">' + actions + "</div>" +
         "</article>"
       );
@@ -622,33 +628,56 @@
     return new Uint8Array(chunks);
   }
   function buildEscPos(order) {
+    var cols = paperCols();
+    var rule = new Array(cols + 1).join("-") + "\n";
     var guest = ((order.guest && order.guest.name) || "SIN NOMBRE").toUpperCase();
     var stamp = stampLine(order) || when(order) || "";
     var parts = [
       bytes(0x1b, 0x40),
       bytes(0x1b, 0x61, 0x01),
       bytes(0x1d, 0x21, 0x00), bytes("SNACK HUNTER\n"),
-      bytes("COMANDA DE COCINA\n"),
-      bytes("--------------------------------\n"),
+      bytes("COMANDA\n"),
+      bytes(rule),
       bytes(0x1d, 0x21, 0x11), bytes(String(order.id || "") + "\n"),
       bytes(0x1d, 0x21, 0x00),
-      bytes("--------------------------------\n"),
-      bytes(0x1d, 0x21, 0x11), bytes(guest + "\n"),
-      bytes(0x1d, 0x21, 0x00),
-      bytes(0x1b, 0x61, 0x00),
-      bytes((stamp ? stamp + "\n" : "") + where(order) + " · " + (order.pay || "") + "\n"),
-      bytes("--------------------------------\n")
+      bytes(rule),
+      bytes(0x1d, 0x21, 0x11)
     ];
+    wrapPrint(guest, Math.max(12, Math.floor(cols / 2))).forEach(function (line) {
+      parts.push(bytes(line + "\n"));
+    });
+    parts.push(
+      bytes(0x1d, 0x21, 0x00),
+      bytes(0x1b, 0x61, 0x00)
+    );
+    if (stamp) wrapPrint(stamp, cols).forEach(function (line) { parts.push(bytes(line + "\n")); });
+    wrapPrint(where(order) + " / " + (order.pay || ""), cols).forEach(function (line) {
+      parts.push(bytes(line + "\n"));
+    });
+    parts.push(bytes(rule));
     var allergy = allergyBanner(order);
     if (allergy) {
-      parts.push(bytes(0x1d, 0x21, 0x11), bytes(allergy + "\n"), bytes(0x1d, 0x21, 0x00), bytes("\n"));
+      parts.push(bytes(0x1d, 0x21, 0x11));
+      wrapPrint(allergy, Math.max(12, Math.floor(cols / 2))).forEach(function (line) {
+        parts.push(bytes(line + "\n"));
+      });
+      parts.push(bytes(0x1d, 0x21, 0x00), bytes("\n"));
     }
     itemLines(order).forEach(function (row) {
-      parts.push(bytes(0x1d, 0x21, 0x01), bytes(row.name + "\n"), bytes(0x1d, 0x21, 0x00));
-      if (row.note) parts.push(bytes("  " + row.note + "\n"));
-      if (row.expand && row.parts.length) parts.push(bytes("  " + row.parts.join(", ") + "\n"));
+      parts.push(bytes(0x1d, 0x21, 0x01));
+      wrapPrint(row.name, Math.max(16, cols - 2)).forEach(function (line) {
+        parts.push(bytes(line + "\n"));
+      });
+      parts.push(bytes(0x1d, 0x21, 0x00));
+      if (row.note) wrapPrint("  " + row.note, cols).forEach(function (line) { parts.push(bytes(line + "\n")); });
+      if (row.expand && row.parts && row.parts.length) {
+        row.parts.forEach(function (part) {
+          wrapPrint("  + " + part, cols).forEach(function (line) { parts.push(bytes(line + "\n")); });
+        });
+      }
+      parts.push(bytes("\n"));
     });
-    parts.push(bytes("--------------------------------\n"), bytes("TOTAL  " + money(order.total) + "\n\n\n"));
+    parts.push(bytes(rule), bytes("TOTAL  " + money(order.total) + "\n\n\n"));
     if (cfg.autoCut) parts.push(bytes(0x1d, 0x56, 0x00));
     var total = 0; parts.forEach(function (p) { total += p.length; });
     var out = new Uint8Array(total); var o = 0;
@@ -664,23 +693,45 @@
     if (!frame) return Promise.resolve();
     var guest = ((order.guest && order.guest.name) || "Sin nombre").toUpperCase();
     var items = itemLines(order).map(function (row) {
-      return "<div style='margin:6px 0'><b style='font-size:15px'>" + escapeHtml(row.name) + "</b>" +
-        (row.note ? "<div style='opacity:.75'>" + escapeHtml(row.note) + "</div>" : "") +
-        (row.expand && row.parts.length ? "<div style='opacity:.65;font-size:12px'>" + escapeHtml(row.parts.join(" · ")) + "</div>" : "") +
-        "</div>";
+      var extras = "";
+      if (row.note) extras += "<div class='note'>" + escapeHtml(row.note) + "</div>";
+      if (row.expand && row.parts && row.parts.length) {
+        extras += "<ul class='parts'>" + row.parts.map(function (p) {
+          return "<li>+ " + escapeHtml(p) + "</li>";
+        }).join("") + "</ul>";
+      }
+      return "<li><b>" + escapeHtml(row.name) + "</b>" + extras + "</li>";
     }).join("");
     var allergy = allergyBanner(order);
     var stamp = stampLine(order) || when(order) || "";
-    frame.srcdoc = "<!doctype html><html><body style='font-family:ui-monospace,Menlo,Consolas,monospace;padding:14px;color:#111;max-width:320px'>" +
-      "<div style='text-align:center;letter-spacing:.18em;font-size:11px;font-weight:700'>SNACK HUNTER</div>" +
-      "<div style='text-align:center;font-size:11px;margin:2px 0 10px;opacity:.7'>COMANDA DE COCINA</div>" +
-      "<div style='text-align:center;font-size:28px;font-weight:800;letter-spacing:.04em'>" + escapeHtml(order.id || "") + "</div>" +
-      "<div style='text-align:center;font-size:22px;font-weight:800;margin:8px 0 4px'>" + escapeHtml(guest) + "</div>" +
-      "<div style='text-align:center;font-size:12px;opacity:.7;margin-bottom:10px'>" + escapeHtml(stamp) + " · " + escapeHtml(where(order)) + "</div>" +
-      (allergy ? "<div style='font-weight:800;margin:8px 0;letter-spacing:.05em;border:1px solid #111;padding:6px'>" + escapeHtml(allergy) + "</div>" : "") +
-      "<hr style='border:0;border-top:1px solid #111'>" + items +
-      "<hr style='border:0;border-top:1px solid #111'>" +
-      "<div style='display:flex;justify-content:space-between;font-weight:800;margin-top:8px'><span>TOTAL</span><span>" + money(order.total) + "</span></div>" +
+    var mm = String(cfg.width || "80") === "58" ? "58mm" : "72mm";
+    frame.srcdoc = "<!doctype html><html><head><style>" +
+      "@page{size:" + mm + " auto;margin:0}" +
+      "body{margin:0;padding:10px 8px;font-family:ui-monospace,Menlo,Consolas,monospace;color:#111;width:" + mm + ";max-width:" + mm + ";box-sizing:border-box}" +
+      ".brand{text-align:center;letter-spacing:.16em;font-size:10px;font-weight:700}" +
+      ".sub{text-align:center;font-size:10px;margin:2px 0 8px;opacity:.7}" +
+      ".oid{text-align:center;font-size:22px;font-weight:800}" +
+      ".who{text-align:center;font-size:18px;font-weight:800;margin:6px 0 2px;word-break:break-word}" +
+      ".meta{text-align:center;font-size:11px;opacity:.7;margin-bottom:8px;line-height:1.35}" +
+      ".allergy{font-weight:800;margin:6px 0;border:1px solid #111;padding:5px;font-size:12px;text-align:center}" +
+      "hr{border:0;border-top:1px dashed #111;margin:8px 0}" +
+      "ol{list-style:none;margin:0;padding:0}" +
+      "ol>li{margin:0 0 10px;padding:0 0 8px;border-bottom:1px dotted #bbb}" +
+      "ol>li:last-child{border-bottom:0;margin-bottom:0}" +
+      "b{display:block;font-size:14px;line-height:1.25}" +
+      ".note{margin-top:3px;font-size:12px;opacity:.8}" +
+      ".parts{margin:3px 0 0;padding:0 0 0 0;list-style:none;font-size:11px;opacity:.7}" +
+      ".parts li{margin:1px 0}" +
+      ".total{display:flex;justify-content:space-between;font-weight:800;margin-top:6px;font-size:13px}" +
+      "</style></head><body>" +
+      "<div class='brand'>SNACK HUNTER</div>" +
+      "<div class='sub'>COMANDA DE COCINA</div>" +
+      "<div class='oid'>" + escapeHtml(order.id || "") + "</div>" +
+      "<div class='who'>" + escapeHtml(guest) + "</div>" +
+      "<div class='meta'>" + escapeHtml(stamp) + "<br>" + escapeHtml(where(order)) + " · " + escapeHtml(order.pay || "") + "</div>" +
+      (allergy ? "<div class='allergy'>" + escapeHtml(allergy) + "</div>" : "") +
+      "<hr><ol>" + items + "</ol><hr>" +
+      "<div class='total'><span>TOTAL</span><span>" + money(order.total) + "</span></div>" +
       "<script>onload=function(){print()}<\/script></body></html>";
     return Promise.resolve();
   }
