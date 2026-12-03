@@ -502,6 +502,7 @@
       var card = document.querySelector('.ticket[data-order="' + order.id + '"]');
       if (card) card.classList.add("is-closing");
     });
+    showStar(live.length === 1 ? "Cerrado" : live.length + " cerrados");
     return new Promise(function (resolve) {
       setTimeout(resolve, 280);
     }).then(function () {
@@ -775,7 +776,7 @@
       if (order.status === "plancha") toast(name + " · preparando", "prep");
       else if (order.kitchenResult === "notes" || order.status === "lista") {
         if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
-        // Ready notice lives on the order card — not a full-screen burst.
+        showStar(order.kitchenResult === "notes" ? "Listo · notas" : "¡Listo!");
         toast(order.id + " · " + name + " · LISTO", order.kitchenResult === "notes" ? "notes" : "ok");
         if (activeTab !== "pedidos") switchTab("pedidos");
       }
@@ -1303,6 +1304,7 @@
       var how = closeBtn.getAttribute("data-how") || "recogida";
       var card = closeBtn.closest(".ticket");
       if (card) card.classList.add("is-closing");
+      showStar(how === "entregada" ? "Entregado" : "Cerrado");
       setTimeout(function () {
         var closer = typeof SH.closeReadyOrder === "function"
           ? SH.closeReadyOrder(cid, how)

@@ -1,0 +1,155 @@
+/**
+ * desk-motion.css — LOCKED desk animation layer (caja + cocina)
+ *
+ * RULE: Never use positive translateY on ticket enter/exit (that is "bajar").
+ * Allowed: opacity fade, scale, rotate (star).
+ * Load this AFTER caja.css / cocina.css so it wins regressions.
+ */
+
+/* —— Ticket / card exit: fade only —— */
+.ticket.is-closing,
+.ticket-card.is-closing,
+.recent-closed-card.is-closing {
+  opacity: 0 !important;
+  transform: none !important;
+  transition: opacity 0.28s ease !important;
+  pointer-events: none !important;
+}
+
+/* —— Ticket enter: fade only —— */
+.ticket,
+.ticket-card,
+.recent-closed-card {
+  animation-name: desk-fade-in !important;
+}
+
+.ticket-body {
+  animation-name: desk-fade-in !important;
+}
+
+@keyframes desk-fade-in {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes desk-in {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ticket-in {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes body-open {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ticket-drop-in {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes ticket-fade-in {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes slide-in {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes sheet-up {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes flash-panel-pop {
+  from { opacity: 0; transform: scale(0.96); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: none; }
+  to { opacity: 1; transform: none; }
+}
+
+.toast.is-out {
+  opacity: 0 !important;
+  transform: none !important;
+}
+
+/* —— Desk panels —— */
+.tab-panel.is-on,
+.desk.is-enter,
+.chat-drawer:not([hidden]) {
+  animation-name: desk-in !important;
+}
+
+/* —— Lock leave: fade, no drop —— */
+.lock.is-leaving {
+  opacity: 0 !important;
+  transform: none !important;
+  filter: none !important;
+  transition: opacity 0.4s ease !important;
+}
+
+@keyframes logo-in {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: none; }
+}
+
+/* —— Star burst (caja + cocina): scale/rotate only —— */
+.star-burst {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 80 !important;
+  display: grid !important;
+  place-content: center !important;
+  background: rgba(5, 4, 3, 0.55) !important;
+  pointer-events: none !important;
+}
+
+.star-burst[hidden] {
+  display: none !important;
+}
+
+.star-burst-inner {
+  display: grid !important;
+  justify-items: center !important;
+  gap: 0.6rem !important;
+}
+
+.star-burst.is-on .star-burst-inner {
+  animation: desk-star-pop 2s cubic-bezier(0.16, 1, 0.3, 1) both !important;
+}
+
+@keyframes desk-star-pop {
+  0% { opacity: 0; transform: scale(0.35) rotate(-12deg); }
+  18% { opacity: 1; transform: scale(1.12) rotate(4deg); }
+  32% { transform: scale(0.96) rotate(-2deg); }
+  48% { transform: scale(1.04) rotate(1deg); }
+  70% { opacity: 1; transform: scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.15) rotate(0deg); }
+}
+
+@keyframes star-pop {
+  0% { opacity: 0; transform: scale(0.35) rotate(-12deg); }
+  18% { opacity: 1; transform: scale(1.12) rotate(4deg); }
+  32% { transform: scale(0.96) rotate(-2deg); }
+  48% { transform: scale(1.04) rotate(1deg); }
+  70% { opacity: 1; transform: scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.15) rotate(0deg); }
+}
+
+@keyframes caja-star-pop {
+  0% { opacity: 0; transform: scale(0.35) rotate(-12deg); }
+  18% { opacity: 1; transform: scale(1.12) rotate(4deg); }
+  32% { transform: scale(0.96) rotate(-2deg); }
+  48% { transform: scale(1.04) rotate(1deg); }
+  70% { opacity: 1; transform: scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: scale(1.15) rotate(0deg); }
+}
