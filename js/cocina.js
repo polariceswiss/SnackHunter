@@ -182,12 +182,30 @@
 
   var noteOrderId = "";
 
+  var ackedLista = {};
+
+  function paintFromLocal() {
+    rows = live(typeof SH.localOrders === "function" ? SH.localOrders() : rows);
+    paintRail();
+  }
+
   function setStatus(id, patch, starLabel) {
     if (!window.SH || typeof SH.patchOrder !== "function") return;
     var body = typeof patch === "string" ? { status: patch } : (patch || {});
-    return SH.patchOrder(id, body).then(function () {
+    return SH.patchOrder(id, body).then(function (res) {
+      // Always paint local first — patchOrder writes the ledger before the wire returns.
+      paintFromLocal();
+      var ok = !!(res && res.ok === true);
       if (starLabel) showStar(starLabel);
       else if (body.status === "lista") showStar("¡Listo!");
+      if (!ok) {
+        var hint = $("print-hint");
+        if (hint) {
+          hint.hidden = false;
+          hint.textContent = "Estado en esta pantalla · puente no confirmó (revisa PIN / server.py)";
+        }
+        return rows;
+      }
       return refresh();
     });
   }
@@ -235,6 +253,7 @@
 
   function live(list) {
     return (list || []).filter(function (order) {
+      if (ackedLista[order.id] && order.status === "lista") return false;
       if (order.status === "plancha" || order.status === "lista") return true;
       return order.status === "nueva" && !!order.paid;
     }).sort(function (a, b) {
@@ -242,7 +261,7 @@
     });
   }
 
-  function paintLink(status) {
+  function paintLink(status, pulse) {
     var chip = $("link-chip");
     var label = $("link-label");
     if (!chip) return;
@@ -251,9 +270,11 @@
     chip.classList.toggle("is-live", !!st.sse || st.mode === "bus");
     chip.classList.toggle("is-poll", !st.sse && st.mode === "poll");
     chip.classList.toggle("is-bad", st.ok === false);
-    chip.classList.remove("is-pulse");
-    void chip.offsetWidth;
-    chip.classList.add("is-pulse");
+    if (pulse) {
+      chip.classList.remove("is-pulse");
+      void chip.offsetWidth;
+      chip.classList.add("is-pulse");
+    }
   }
 
   function armBridge() {
@@ -262,14 +283,14 @@
       realtimeHandle = SH.startRealtime(function (meta) {
         if (!deskReady) return;
         if (meta && meta.reason === "ping") {
-          paintLink(meta.link);
+          paintLink(meta.link, false);
           return;
         }
-        refresh().then(function () { paintLink(meta && meta.link); });
+        refresh().then(function () { paintLink(meta && meta.link, meta && meta.reason === "sse"); });
       }, {
         visibleMs: POLL_MS,
         hiddenMs: 7000,
-        onStatus: paintLink
+        onStatus: function (link) { paintLink(link, false); }
       });
       stopRealtime = typeof realtimeHandle === "function" ? realtimeHandle : realtimeHandle.stop;
     } else if (typeof SH.onHouseChange === "function") {
@@ -340,6 +361,23 @@
     return d.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" });
   }
 
+  function stampLine(order) {
+    var created = new Date(order.created);
+    var updated = order.updatedAt ? new Date(order.updatedAt) : null;
+    var bits = [];
+    if (!isNaN(created.getTime())) {
+      bits.push(created.toLocaleString("es", {
+        month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit"
+      }));
+      var mins = Math.max(0, Math.round((Date.now() - created.getTime()) / 60000));
+      bits.push(mins < 1 ? "ahora" : mins + " min");
+    }
+    if (updated && !isNaN(updated.getTime()) && order.status && order.status !== "nueva") {
+      bits.push("upd " + updated.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", second: "2-digit" }));
+    }
+    return bits.join(" · ");
+  }
+
   function escapeHtml(value) {
     return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
@@ -362,7 +400,7 @@
     flashing = order;
     clearTimeout(flashTimer);
     $("flash-name").textContent = (order.guest && order.guest.name) || "Sin nombre";
-    $("flash-meta").textContent = order.id + " · " + where(order) + " · " + (order.pay || "");
+    $("flash-meta").textContent = order.id + " · " + (stampLine(order) || when(order)) + " · " + where(order);
     var allergy = allergyBanner(order);
     var allergyNode = $("flash-allergy");
     if (allergyNode) {
@@ -399,30 +437,37 @@
       var title = lines.map(function (row) { return row.name; }).join(" · ") || "Pedido";
       var open = !!expanded[order.id];
       var badge = order.status === "plancha" ? '<span class="badge plancha">Preparando</span>' :
-        order.status === "lista" ? '<span class="badge lista">Listo</span>' :
-        '<span class="badge paid">Pagado</span>';
+        order.status === "lista" ? '<span class="badge lista">Listo · caja</span>' :
+        '<span class="badge paid">Nuevo</span>';
       var actions = "";
       if (order.status === "nueva" || order.status === "plancha") {
         if (order.status !== "plancha") {
-          actions += '<button type="button" data-prep="' + order.id + '">Preparar pedido</button>';
+          actions += '<button type="button" data-prep="' + order.id + '">Preparar</button>';
         }
-        actions += '<button type="button" class="ready" data-ready="' + order.id + '">Finalizar con éxito</button>';
-        actions += '<button type="button" class="ghost notes" data-notes="' + order.id + '">Finalizar con notas</button>';
+        actions += '<button type="button" class="ready" data-ready="' + order.id + '">Listo</button>';
+        actions += '<button type="button" class="ghost notes" data-notes="' + order.id + '">Listo + notas</button>';
+      }
+      if (order.status === "lista") {
+        actions += '<button type="button" class="ghost" data-ack="' + order.id + '">Ya lo vio caja</button>';
       }
       actions += '<button class="ghost" type="button" data-print="' + order.id + '">Imprimir</button>';
       var kitchenBit = order.kitchenNote
         ? '<p class="kitchen-note">Nota a caja: ' + escapeHtml(order.kitchenNote) + "</p>"
-        : "";
+        : (order.status === "lista"
+          ? '<p class="kitchen-note is-ok">Avisado a caja · esperando cierre</p>'
+          : (order.status === "plancha" ? '<p class="kitchen-note is-prep">En plancha · caja lo ve en naranja</p>' : ""));
       var allergy = allergyBanner(order);
       var allergyBit = allergy
         ? '<p class="allergy-banner" role="status">' + escapeHtml(allergy) + "</p>"
         : "";
+      var stamp = stampLine(order);
       var detail =
         '<div class="ticket-detail' + (open ? " is-open" : "") + '" id="detail-' + order.id + '"' + (open ? "" : " hidden") + ">" +
           allergyBit +
           '<p class="detail-kicker">Qué pidió</p>' +
           "<ol>" + renderItems(lines, true) + "</ol>" +
           '<p class="detail-meta">' + escapeHtml(where(order)) + " · " + escapeHtml(order.pay || "") + " · " + money(order.total) + "</p>" +
+          (stamp ? '<p class="detail-stamp">' + escapeHtml(stamp) + "</p>" : "") +
           kitchenBit +
         "</div>";
       return (
@@ -441,7 +486,8 @@
           '<h3 class="dish-title">' + escapeHtml(title) + "</h3>" +
           '<p class="who">' + escapeHtml((order.guest && order.guest.name) || "—") + "</p>" +
           (allergy && !open ? '<p class="allergy-banner is-compact">' + escapeHtml(allergy) + "</p>" : "") +
-          '<p class="meta">' + escapeHtml(order.id) + " · " + when(order) + " · " + lines.length + (lines.length === 1 ? " ítem" : " ítems") + "</p>" +
+          '<p class="meta stamp">' + escapeHtml(stamp || (order.id + " · " + when(order))) + "</p>" +
+          '<p class="meta soft">' + escapeHtml(order.id) + " · " + lines.length + (lines.length === 1 ? " ítem" : " ítems") + "</p>" +
           '<button type="button" class="expand-btn" data-expand="' + order.id + '" aria-expanded="' + (open ? "true" : "false") + '">' +
             (open ? "Cerrar pedido" : "Ver pedido") +
           "</button>" +
@@ -772,6 +818,12 @@
     var notes = event.target.closest("button[data-notes]");
     if (notes) {
       openNoteModal(notes.getAttribute("data-notes"));
+      return;
+    }
+    var ack = event.target.closest("button[data-ack]");
+    if (ack) {
+      ackedLista[ack.getAttribute("data-ack")] = true;
+      paintFromLocal();
       return;
     }
     var btn = event.target.closest("button[data-print]");

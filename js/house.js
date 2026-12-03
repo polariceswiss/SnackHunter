@@ -1103,6 +1103,43 @@
     });
   }
 
+  function orderStamp(order) {
+    if (!order) return 0;
+    return Date.parse(order.updatedAt || "") || Date.parse(order.created || "") || 0;
+  }
+
+  function mergeOrderRows(serverRows, localRows) {
+    var byId = {};
+    (serverRows || []).forEach(function (row) {
+      if (row && row.id) byId[row.id] = row;
+    });
+    var now = Date.now();
+    (localRows || []).forEach(function (row) {
+      if (!row || !row.id) return;
+      var remote = byId[row.id];
+      if (!remote) {
+        // Keep brand-new local-only rows briefly (sim / mid-flight POST).
+        var t = Date.parse(row.created || "") || 0;
+        if (now - t < 20000) byId[row.id] = row;
+        return;
+      }
+      // Never let a slower server pull wipe a fresher kitchen/caja status.
+      if (orderStamp(row) > orderStamp(remote)) {
+        byId[row.id] = Object.assign({}, remote, {
+          status: row.status != null ? row.status : remote.status,
+          paid: row.paid != null ? row.paid : remote.paid,
+          kitchenResult: row.kitchenResult != null ? row.kitchenResult : remote.kitchenResult,
+          kitchenNote: row.kitchenNote != null ? row.kitchenNote : remote.kitchenNote,
+          allergy: row.allergy != null ? row.allergy : remote.allergy,
+          updatedAt: row.updatedAt || remote.updatedAt
+        });
+      }
+    });
+    return Object.keys(byId).map(function (id) { return byId[id]; }).sort(function (a, b) {
+      return String(b.created || "").localeCompare(String(a.created || ""));
+    });
+  }
+
   function loadOrders() {
     // GitHub Pages / static live: localStorage is the ledger.
     // Optional LAN server.py merges if present — never required.
@@ -1114,22 +1151,7 @@
       return res.json();
     }).then(function (rows) {
       if (!Array.isArray(rows)) return local;
-      // Prefer server book. Keep very-fresh local-only rows (e.g. mid-flight sim)
-      // so caja→cocina never blanks for a tick.
-      var byId = {};
-      rows.forEach(function (row) {
-        if (row && row.id) byId[row.id] = row;
-      });
-      var now = Date.now();
-      local.forEach(function (row) {
-        if (!row || !row.id || byId[row.id]) return;
-        var t = Date.parse(row.created || "") || 0;
-        if (now - t < 15000) byId[row.id] = row;
-      });
-      var merged = Object.keys(byId).map(function (id) { return byId[id]; });
-      merged.sort(function (a, b) {
-        return String(b.created || "").localeCompare(String(a.created || ""));
-      });
+      var merged = mergeOrderRows(rows, local);
       write("sh.orders", merged.slice(0, 200));
       return localOrders();
     }).catch(function () {
@@ -1155,22 +1177,34 @@
   }
 
   function patchOrder(id, patch) {
+    var stamped = Object.assign({}, patch || {}, { updatedAt: new Date().toISOString() });
+    var localHit = null;
     var all = localOrders().map(function (order) {
       if (order.id !== id) return order;
-      return Object.assign({}, order, patch);
+      localHit = Object.assign({}, order, stamped);
+      return localHit;
     });
     write("sh.orders", all);
     return fetch("/api/orders/" + encodeURIComponent(id), {
       method: "PATCH",
       headers: { "Content-Type": "application/json", "X-House-Pin": String(staffPin()) },
-      body: JSON.stringify(patch)
+      body: JSON.stringify(stamped)
     }).then(function (res) {
-      if (!res || !res.ok) return null;
+      if (!res || !res.ok) {
+        return { ok: false, order: localHit, status: res && res.status, error: "patch_failed" };
+      }
       return res.json().then(function (saved) {
-        if (saved && saved.id) rememberOrder(saved);
-        return saved;
-      }).catch(function () { return null; });
-    }).catch(function () { return null; });
+        if (saved && saved.id) {
+          rememberOrder(Object.assign({}, saved, { updatedAt: stamped.updatedAt }));
+          return { ok: true, order: saved };
+        }
+        return { ok: true, order: localHit };
+      }).catch(function () {
+        return { ok: true, order: localHit };
+      });
+    }).catch(function () {
+      return { ok: false, order: localHit, error: "offline" };
+    });
   }
 
   function newId() {

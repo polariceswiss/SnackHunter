@@ -331,9 +331,9 @@
   function statusLabel(order) {
     var map = {
       nueva: "Nueva",
-      plancha: "Plancha",
+      plancha: "Preparando",
       carrito: "Carrito",
-      lista: "Lista",
+      lista: "Listo",
       entregada: "Entregada",
       recogida: "Recogida",
       cancelada: "Cancelada"
@@ -349,11 +349,26 @@
     var kitchen = "";
     if (order.kitchenNote) {
       kitchen = '<p class="ticket-kitchen is-notes">Cocina: ' + escapeHtml(order.kitchenNote) + "</p>";
-    } else if (order.kitchenResult === "ok" && order.status === "lista") {
-      kitchen = '<p class="ticket-kitchen is-ok">Cocina: finalizado con éxito</p>';
+    } else if (order.status === "lista" || order.kitchenResult === "ok") {
+      kitchen = '<p class="ticket-kitchen is-ok">Cocina: LISTO</p>';
+    } else if (order.status === "plancha" || order.kitchenResult === "prep") {
+      kitchen = '<p class="ticket-kitchen is-prep">Cocina: PREPARANDO</p>';
     }
+    var stamp = "";
+    try {
+      var created = new Date(order.created);
+      if (!isNaN(created.getTime())) {
+        stamp = created.toLocaleString("es", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
+      }
+      if (order.updatedAt) {
+        var upd = new Date(order.updatedAt);
+        if (!isNaN(upd.getTime())) stamp += " · upd " + upd.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+      }
+    } catch (e) {}
     return (
       '<article class="ticket' + (open ? " is-open" : "") + (order.paid ? " is-paid" : "") +
+        (order.status === "plancha" ? " is-prep" : "") +
+        (order.status === "lista" ? " is-ready" : "") +
         (order.test ? " is-test" : "") +
         (order.kitchenResult === "notes" ? " has-notes" : "") +
         '" data-order="' + escapeHtml(order.id) + '" style="--delay:' + delay + 'ms">' +
@@ -369,7 +384,7 @@
           '<p class="ticket-meta">' +
             escapeHtml(guest.name || "Sin nombre") +
             (guest.phone ? " · " + escapeHtml(guest.phone) : "") +
-            " · " + escapeHtml(when(order)) +
+            (stamp ? " · " + escapeHtml(stamp) : " · " + escapeHtml(when(order))) +
             (order.purchaseId ? " · <code>" + escapeHtml(order.purchaseId) + "</code>" : "") +
           "</p>" +
           (order.allergy
@@ -573,19 +588,13 @@
     paintGuests(allOrders);
     paintLedger();
     paintMap(live);
-    var dot = document.getElementById("live-dot");
-    if (dot) {
-      dot.classList.remove("is-blink");
-      void dot.offsetWidth;
-      dot.classList.add("is-blink");
-    }
   }
 
   function refresh() {
     return SH.loadOrders().then(paint);
   }
 
-  function paintLink(status) {
+  function paintLink(status, pulse) {
     var chip = document.getElementById("link-chip");
     var label = document.getElementById("link-label");
     var st = status || (realtimeHandle && realtimeHandle.link && realtimeHandle.link()) || {};
@@ -594,13 +603,19 @@
     chip.classList.toggle("is-live", !!st.sse || st.mode === "bus");
     chip.classList.toggle("is-poll", !st.sse && st.mode === "poll");
     chip.classList.toggle("is-bad", st.ok === false);
-    chip.classList.remove("is-pulse");
-    void chip.offsetWidth;
-    chip.classList.add("is-pulse");
+    if (pulse) {
+      chip.classList.remove("is-pulse");
+      void chip.offsetWidth;
+      chip.classList.add("is-pulse");
+    }
     var dot = document.getElementById("live-dot");
     if (dot) {
       dot.textContent = st.sse ? "Live SSE" : (st.mode === "bus" ? "Live bus" : "Live");
-      dot.classList.toggle("is-blink", true);
+      if (pulse) {
+        dot.classList.remove("is-blink");
+        void dot.offsetWidth;
+        dot.classList.add("is-blink");
+      }
     }
   }
 
@@ -610,17 +625,19 @@
       realtimeHandle = SH.startRealtime(function (meta) {
         if (!deskReady || document.getElementById("desk").hidden) return;
         if (meta && meta.reason === "ping") {
-          paintLink(meta.link);
+          paintLink(meta.link, false);
           return;
         }
-        refresh().then(function () { paintLink(meta && meta.link); });
+        refresh().then(function () {
+          paintLink(meta && meta.link, meta && (meta.reason === "sse" || meta.reason === "bus"));
+        });
       }, {
         visibleMs: 1200,
         hiddenMs: 6000,
-        onStatus: paintLink
+        onStatus: function (link) { paintLink(link, false); }
       });
       stopRealtime = typeof realtimeHandle === "function" ? realtimeHandle : realtimeHandle.stop;
-      paintLink(realtimeHandle && realtimeHandle.link && realtimeHandle.link());
+      paintLink(realtimeHandle && realtimeHandle.link && realtimeHandle.link(), false);
     } else if (typeof SH.onHouseChange === "function") {
       SH.onHouseChange(function (event) {
         var key = event && event.detail && event.detail.key;
@@ -628,7 +645,7 @@
           if (deskReady) refresh();
         }
       });
-      paintLink({ mode: "bus", label: "Puente local · bus", ok: true, sse: false });
+      paintLink({ mode: "bus", label: "Puente local · bus", ok: true, sse: false }, false);
     }
   }
 
@@ -738,7 +755,7 @@
     var patch = {};
     if (btn.hasAttribute("data-status")) patch.status = btn.getAttribute("data-status");
     if (btn.hasAttribute("data-paid")) patch.paid = btn.getAttribute("data-paid") === "1";
-    SH.patchOrder(id, patch).then(refresh);
+    SH.patchOrder(id, patch).then(function () { return refresh(); });
   }
   document.getElementById("orders").addEventListener("click", onTicketClick);
   var historyBox = document.getElementById("history");

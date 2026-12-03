@@ -478,9 +478,14 @@ class Handler(SimpleHTTPRequestHandler):
             result = str(patch.get("kitchenResult") or "").strip().lower()
             if result in {"ok", "notes", "prep"}:
                 change["kitchenResult"] = result
-        if not change:
+        if not any(key in change for key in ("status", "paid", "kitchenNote", "kitchenResult")):
             self._json(400, {"error": "mal"})
             return
+        # Stamp so desks merge without wiping fresher kitchen/caja moves.
+        change["updatedAt"] = str(patch.get("updatedAt") or "").strip()[:40]
+        if not change.get("updatedAt"):
+            from datetime import datetime, timezone
+            change["updatedAt"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%f")[:-3] + "Z"
         oid = path[len(prefix):]
         with LOCK:
             rows = self._read()

@@ -73,7 +73,7 @@ html[data-ticket-density="roomy"] .dish-title { font-size: 1.35rem; }
 html, body {
   margin: 0;
   min-height: 100%;
-  background: var(--ink);
+  background: #000;
   color: var(--paper);
   font-family: var(--sans);
 }
@@ -85,19 +85,11 @@ html, body {
   inset: 0;
   z-index: 0;
   pointer-events: none;
-  background:
-    radial-gradient(ellipse 90% 55% at 12% -10%, rgba(232, 145, 58, 0.18), transparent 55%),
-    radial-gradient(ellipse 70% 45% at 100% 10%, rgba(196, 92, 42, 0.12), transparent 50%),
-    radial-gradient(ellipse 50% 40% at 50% 110%, rgba(79, 143, 98, 0.08), transparent 45%),
-    linear-gradient(180deg, #0c0a08, var(--ink) 40%, #050403);
+  background: #000;
 }
 
 .atmosphere::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  opacity: 0.045;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  display: none;
 }
 
 .lock,
@@ -364,10 +356,8 @@ html, body {
   display: grid;
   place-content: center;
   padding: 1.25rem;
-  background:
-    radial-gradient(ellipse at 50% 15%, rgba(232, 145, 58, 0.32), transparent 50%),
-    rgba(5, 4, 3, 0.94);
-  animation: flash-in 0.45s cubic-bezier(0.16, 1, 0.3, 1), flash-hold 3s ease forwards;
+  background: rgba(0, 0, 0, 0.92);
+  animation: flash-in 0.3s ease;
 }
 
 .flash-panel {
@@ -378,10 +368,12 @@ html, body {
   text-align: center;
   padding: 1.6rem 1.3rem 1.4rem;
   border-radius: 1.5rem;
-  background: linear-gradient(165deg, rgba(36, 28, 20, 0.95), rgba(14, 12, 10, 0.98));
-  border: 1px solid rgba(232, 145, 58, 0.35);
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(232, 145, 58, 0.12) inset;
-  animation: flash-panel-pop 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: none;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  animation: none;
 }
 
 .flash-kicker {
@@ -391,7 +383,7 @@ html, body {
   color: var(--ember);
   font-size: 0.82rem;
   font-weight: 600;
-  animation: pulse 1.25s ease infinite;
+  animation: none;
 }
 
 .flash h2 {
@@ -572,19 +564,19 @@ html, body {
   display: grid;
   gap: 0.42rem;
   padding: 1.05rem 1.05rem 1.1rem;
-  border-radius: var(--radius);
-  background:
-    linear-gradient(155deg, rgba(40, 32, 24, 0.95), rgba(18, 15, 12, 0.98) 70%);
-  border: 1px solid rgba(232, 145, 58, 0.28);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.38);
-  animation: slide-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(var(--i, 0) * 70ms);
+  border-radius: calc(var(--radius) * var(--radius-scale));
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: none;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  animation: none;
   overflow: hidden;
-  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
 .ticket-card:hover {
-  transform: translateY(-4px);
-  border-color: rgba(232, 145, 58, 0.5);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .ticket-card::before {
@@ -593,25 +585,43 @@ html, body {
   left: 0;
   top: 0;
   bottom: 0;
-  width: 3px;
-  background: var(--ember);
-  opacity: 0.85;
+  width: 4px;
+  background: rgba(255, 255, 255, 0.28);
 }
 
-.ticket-card.is-paid::before { background: var(--sage); }
 .ticket-card.is-hot {
-  border-color: rgba(196, 92, 42, 0.75);
-  box-shadow: 0 0 28px rgba(196, 92, 42, 0.22), 0 18px 44px rgba(0, 0, 0, 0.38);
+  border-color: rgba(255, 255, 255, 0.22);
 }
-.ticket-card.is-hot::before { background: var(--ember-deep); }
+.ticket-card.is-hot::before { background: #e8913a; }
 .ticket-card.is-prep {
   border-color: rgba(232, 145, 58, 0.55);
+  background: rgba(232, 145, 58, 0.1);
 }
-.ticket-card.is-prep::before { background: linear-gradient(180deg, #f0b45a, var(--ember)); }
+.ticket-card.is-prep::before { background: #e8913a; }
 .ticket-card.is-ready {
   border-color: rgba(79, 143, 98, 0.55);
+  background: rgba(79, 143, 98, 0.12);
 }
-.ticket-card.is-ready::before { background: var(--sage); }
+.ticket-card.is-ready::before { background: #4f8f62; }
+.ticket-card .meta.stamp {
+  color: rgba(244, 239, 230, 0.78);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.82rem;
+}
+.ticket-card .meta.soft { color: rgba(244, 239, 230, 0.42); font-size: 0.75rem; }
+.detail-stamp {
+  margin: 0.35rem 0 0;
+  color: rgba(244, 239, 230, 0.55);
+  font-size: 0.78rem;
+  font-variant-numeric: tabular-nums;
+}
+.kitchen-note.is-prep { color: #ffb087; }
+.kitchen-note.is-ok { color: #9fd4ae; }
+.badge.plancha {
+  color: #ffb087;
+  border-color: rgba(232, 145, 58, 0.55);
+  background: rgba(232, 145, 58, 0.16);
+}
 
 .ticket-top {
   display: flex;
@@ -636,8 +646,9 @@ html, body {
   background: rgba(79, 143, 98, 0.12);
 }
 .ticket-card .actions .ready {
-  background: linear-gradient(135deg, #6db887, #3f7a52) !important;
+  background: #4f8f62 !important;
   color: #f4efe6 !important;
+  border-color: transparent !important;
 }
 
 .star-burst {
@@ -918,12 +929,13 @@ html, body {
   overflow: auto;
   padding: 1.25rem 1.2rem 1.6rem;
   border-radius: 1.4rem 1.4rem 0 0;
-  background:
-    linear-gradient(180deg, #1c1712, #100e0c 40%);
-  border: 1px solid rgba(232, 145, 58, 0.28);
+  background: rgba(12, 12, 12, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-bottom: 0;
-  box-shadow: 0 -24px 60px rgba(0, 0, 0, 0.5);
-  animation: sheet-up 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: none;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  animation: sheet-up 0.28s ease;
 }
 
 .settings-head {
