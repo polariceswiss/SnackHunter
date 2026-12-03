@@ -420,7 +420,7 @@
   }
 
   function sendBurst() {
-    var kinds = ["flash", "cart", "multi"];
+    var kinds = ["cart", "cart", "cart"];
     var chain = Promise.resolve();
     kinds.forEach(function (kind, i) {
       chain = chain.then(function () {
@@ -432,7 +432,7 @@
       });
     });
     return chain.then(function () {
-      simNote("Ráfaga enviada. Abre Kitchen Crew para ver flash y cola.");
+      simNote("Ráfaga ×3 carrito enviada · 3 pines en el mapa. Abre Kitchen Crew para la cola.");
     });
   }
 

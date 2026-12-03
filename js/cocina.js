@@ -264,11 +264,27 @@
     var c = $("tab-cola-count");
     var p = $("tab-pend-count");
     var q = $("queue-count");
+    var pendTab = document.querySelector('#cocina-tabs [data-view="pendientes"]');
     if (c) c.textContent = String(rows.length);
     if (p) p.textContent = String(pendingRows.length);
+    if (pendTab) pendTab.classList.toggle("has-pend", pendingRows.length > 0);
     if (q) {
       q.textContent = rows.length + " en cola" + (pendingRows.length ? " · " + pendingRows.length + " pendientes" : "");
     }
+  }
+
+  function moveToPending(id) {
+    var hit = null;
+    rows = rows.filter(function (order) {
+      if (order.id === id) { hit = order; return false; }
+      return true;
+    });
+    if (hit) {
+      hit = Object.assign({}, hit, { status: "lista" });
+      pendingRows = [hit].concat(pendingRows.filter(function (o) { return o.id !== id; }));
+      expanded[id] = false;
+    }
+    paintAll();
   }
 
   function paintAll() {
@@ -355,12 +371,12 @@
   }
 
   function leaveRail(id, after) {
-    var card = document.querySelector('.ticket-card[data-id="' + id + '"]');
+    var card = document.querySelector('#rail .ticket-card[data-id="' + id + '"]');
     if (card) {
       card.classList.add("is-closing");
       setTimeout(function () {
         if (typeof after === "function") after();
-      }, 420);
+      }, 280);
       return;
     }
     if (typeof after === "function") after();
@@ -434,7 +450,7 @@
             pendingRows = nextPending;
             paintAll();
             resolve(rows);
-          }, 420);
+          }, 280);
         });
       }
       rows = next;
@@ -1121,6 +1137,8 @@
     if (ready) {
       var rid = ready.getAttribute("data-ready");
       leaveRail(rid, function () {
+        moveToPending(rid);
+        switchView("pendientes");
         var go = window.SH && typeof SH.markKitchenProgress === "function"
           ? SH.markKitchenProgress(rid, "lista", { kitchenResult: "ok", kitchenNote: "" })
           : SH.patchOrder(rid, {
@@ -1165,6 +1183,8 @@
       var nid = noteOrderId;
       closeNoteModal();
       leaveRail(nid, function () {
+        moveToPending(nid);
+        switchView("pendientes");
         var go = window.SH && typeof SH.markKitchenProgress === "function"
           ? SH.markKitchenProgress(nid, "lista", { kitchenResult: "notes", kitchenNote: text })
           : SH.patchOrder(nid, {
