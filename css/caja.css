@@ -632,14 +632,61 @@ input {
   text-transform: uppercase;
 }
 
-.ticket-dish {
-  margin: 0.15rem 0 0;
+.ticket-guest-name {
+  margin: 0.35rem 0 0;
   font-family: var(--display);
   font-weight: 800;
-  font-size: clamp(1.35rem, 2.6vw, 1.85rem);
-  letter-spacing: -0.04em;
+  font-size: clamp(1.35rem, 2.4vw, 1.75rem);
+  letter-spacing: -0.03em;
   line-height: 1.05;
+  text-transform: uppercase;
   color: var(--paper);
+}
+.ticket-dish {
+  margin: 0.25rem 0 0;
+  font-family: var(--sans);
+  font-weight: 600;
+  font-size: 1rem;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: rgba(243, 238, 230, 0.72);
+}
+.ticket-id {
+  font-size: 0.78rem !important;
+  letter-spacing: 0.12em !important;
+  color: rgba(243, 238, 230, 0.85) !important;
+  font-weight: 700;
+}
+.badge-sent {
+  color: #9fd4ae;
+  border-color: rgba(90, 150, 110, 0.45);
+  background: rgba(90, 150, 110, 0.12);
+}
+.ticket .actions .boss {
+  background: #e0a84a;
+  color: #14110e;
+  border-color: transparent;
+  font-weight: 700;
+}
+.ticket .actions .boss.ready {
+  background: #4f8f62;
+  color: #f4efe6;
+}
+.board-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.board-lede {
+  margin: 0.35rem 0 1rem;
+  color: rgba(243, 238, 230, 0.55);
+  font-size: 0.92rem;
+}
+.close-ready-btn {
+  border: 1px solid rgba(90, 150, 110, 0.45);
+  color: #9fd4ae;
 }
 .ticket-meta,
 .ticket-sum {

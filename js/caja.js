@@ -150,22 +150,30 @@
   }
 
   function statusButtons(order) {
-    var next = {
-      nueva: [["plancha", "A la plancha"], ["cancelada", "Cancelar"]],
-      plancha: order.service === "carrito"
-        ? [["carrito", "Salió el carrito"], ["cancelada", "Cancelar"]]
-        : [["lista", "Lista"], ["cancelada", "Cancelar"]],
-      carrito: [["entregada", "Entregada"]],
-      lista: [["recogida", "Recogida"]],
-      entregada: [],
-      recogida: [],
-      cancelada: []
-    }[order.status] || [];
-    return next.map(function (step) {
-      return '<button type="button" data-status="' + step[0] + '" data-id="' + order.id + '">' + step[1] + "</button>";
-    }).join("") +
-      '<button class="ghost" type="button" data-paid="' + (order.paid ? "0" : "1") + '" data-id="' + order.id + '">' + (order.paid ? "Pagado" : "Marcar pagado") + "</button>" +
-      (order.test ? '<button class="ghost danger" type="button" data-del="' + order.id + '">Borrar prueba</button>' : "");
+    var bits = [];
+    if (!order.kitchenSent && order.status !== "cancelada" && order.status !== "recogida" && order.status !== "entregada") {
+      bits.push('<button type="button" class="boss" data-dispatch="' + order.id + '">Enviar a cocina</button>');
+    }
+    if (order.status === "lista") {
+      bits.push('<button type="button" class="boss ready" data-close="' + order.id + '" data-how="recogida">Cerrar · recogido</button>');
+      if (order.service === "carrito") {
+        bits.push('<button type="button" class="boss ready" data-close="' + order.id + '" data-how="entregada">Cerrar · entregado</button>');
+      }
+    } else if (order.status === "plancha") {
+      bits.push('<button type="button" data-status="lista" data-id="' + order.id + '">Marcar listo</button>');
+      bits.push('<button class="ghost" type="button" data-status="cancelada" data-id="' + order.id + '">Cancelar</button>');
+    } else if (order.status === "nueva") {
+      bits.push('<button class="ghost" type="button" data-status="cancelada" data-id="' + order.id + '">Cancelar</button>');
+    } else if (order.status === "carrito") {
+      bits.push('<button type="button" class="boss ready" data-close="' + order.id + '" data-how="entregada">Cerrar · entregado</button>');
+    }
+    if (!order.paid) {
+      bits.push('<button class="ghost" type="button" data-paid="1" data-id="' + order.id + '">Marcar pagado</button>');
+    }
+    if (order.test) {
+      bits.push('<button class="ghost danger" type="button" data-del="' + order.id + '">Borrar prueba</button>');
+    }
+    return bits.join("");
   }
 
   function simNote(text) {
@@ -211,6 +219,8 @@
       guest: { name: guest, phone: "7865550199", email: "", google: false },
       pay: "efectivo",
       paid: true,
+      kitchenSent: true,
+      kitchenSentAt: new Date().toISOString(),
       status: "nueva",
       test: true,
       sub: pack.sub,
@@ -223,8 +233,30 @@
   function sendSim(kind) {
     var order = buildTestOrder(kind);
     return SH.postOrder(order).then(function () {
-      simNote("Enviado a cocina: " + order.id + " · " + ((order.guest && order.guest.name) || "test"));
-      toast("Prueba " + order.id + " → cocina", "prep");
+      simNote("Despachado a cocina + impresora: " + order.id + " · " + ((order.guest && order.guest.name) || "test"));
+      toast(order.guest.name + " → cocina", "prep");
+      return refresh();
+    });
+  }
+
+  function closeAllReady() {
+    var live = (allOrders || []).filter(function (order) {
+      return order && order.status === "lista";
+    });
+    if (!live.length) {
+      toast("No hay listos para cerrar", "notes");
+      return Promise.resolve();
+    }
+    var chain = Promise.resolve();
+    live.forEach(function (order) {
+      chain = chain.then(function () {
+        return typeof SH.closeReadyOrder === "function"
+          ? SH.closeReadyOrder(order.id, order.service === "carrito" ? "entregada" : "recogida")
+          : SH.patchOrder(order.id, { status: order.service === "carrito" ? "entregada" : "recogida" });
+      });
+    });
+    return chain.then(function () {
+      toast(live.length + (live.length === 1 ? " listo cerrado" : " listos cerrados"), "ok");
       return refresh();
     });
   }
@@ -378,13 +410,15 @@
             (order.test ? '<span class="badge badge-test">Prueba</span>' : "") +
             '<span class="badge status-' + escapeHtml(order.status || "") + '">' + escapeHtml(statusLabel(order)) + "</span>" +
             (order.paid ? '<span class="badge badge-paid">Pagado</span>' : '<span class="badge badge-wait">Por cobrar</span>') +
+            (order.kitchenSent ? '<span class="badge badge-sent">Cocina</span>' : "") +
             (order.kitchenResult === "notes" ? '<span class="badge badge-notes">Notas</span>' : "") +
           "</div>" +
+          '<p class="ticket-guest-name">' + escapeHtml(guest.name || "Sin nombre") + "</p>" +
           '<h3 class="ticket-dish">' + escapeHtml(title) + "</h3>" +
           '<p class="ticket-meta">' +
-            escapeHtml(guest.name || "Sin nombre") +
-            (guest.phone ? " · " + escapeHtml(guest.phone) : "") +
-            (stamp ? " · " + escapeHtml(stamp) : " · " + escapeHtml(when(order))) +
+            (guest.phone ? escapeHtml(guest.phone) + " · " : "") +
+            (stamp ? escapeHtml(stamp) : escapeHtml(when(order))) +
+            (order.kitchenSent ? " · cocina" : "") +
             (order.purchaseId ? " · <code>" + escapeHtml(order.purchaseId) + "</code>" : "") +
           "</p>" +
           (order.allergy
@@ -749,6 +783,31 @@
       SH.deleteOrder(del.getAttribute("data-del")).then(refresh);
       return;
     }
+    var dispatch = event.target.closest("button[data-dispatch]");
+    if (dispatch) {
+      var did = dispatch.getAttribute("data-dispatch");
+      var fn = typeof SH.dispatchToKitchen === "function"
+        ? SH.dispatchToKitchen(did)
+        : SH.patchOrder(did, { paid: true, kitchenSent: true, kitchenSentAt: new Date().toISOString(), status: "nueva" });
+      fn.then(function () {
+        toast("Enviado a cocina · impresora si está lista", "prep");
+        return refresh();
+      });
+      return;
+    }
+    var closeBtn = event.target.closest("button[data-close]");
+    if (closeBtn) {
+      var cid = closeBtn.getAttribute("data-close");
+      var how = closeBtn.getAttribute("data-how") || "recogida";
+      var closer = typeof SH.closeReadyOrder === "function"
+        ? SH.closeReadyOrder(cid, how)
+        : SH.patchOrder(cid, { status: how, paid: true });
+      closer.then(function () {
+        toast("Pedido cerrado", "ok");
+        return refresh();
+      });
+      return;
+    }
     var btn = event.target.closest("button[data-id]");
     if (!btn) return;
     var id = btn.getAttribute("data-id");
@@ -840,6 +899,8 @@
   if (simExtras) simExtras.addEventListener("click", function () { sendSim("extras"); });
   if (simBurst) simBurst.addEventListener("click", sendBurst);
   if (simClear) simClear.addEventListener("click", clearSims);
+  var closeReady = document.getElementById("close-ready");
+  if (closeReady) closeReady.addEventListener("click", closeAllReady);
 
   (function bootCaja() {
     var pin = "";

@@ -64,6 +64,24 @@
     cfg = Object.assign(defaults(), next || cfg);
     if (printerReady()) cfg.setupDone = true;
     try { localStorage.setItem(STORE, JSON.stringify(cfg)); } catch (e) {}
+    // Share printer profile with the house book (staff) — caja never configures it.
+    try {
+      if (window.SH && typeof SH.saveSettings === "function") {
+        SH.saveSettings({
+          printer: {
+            tech: cfg.tech,
+            host: cfg.host || "",
+            port: Number(cfg.port) || 9100,
+            width: cfg.width || "80",
+            copies: Number(cfg.copies) || 1,
+            autoPrint: !!cfg.autoPrint,
+            autoCut: !!cfg.autoCut,
+            setupDone: !!cfg.setupDone
+          }
+        });
+        if (typeof SH.pushBook === "function") SH.pushBook();
+      }
+    } catch (e) {}
     paintConfigBtn();
     paintHint();
   }
@@ -255,7 +273,8 @@
     return (list || []).filter(function (order) {
       if (ackedLista[order.id] && order.status === "lista") return false;
       if (order.status === "plancha" || order.status === "lista") return true;
-      return order.status === "nueva" && !!order.paid;
+      // Nueva only after boss dispatch (kitchenSent) or paid mark.
+      return order.status === "nueva" && (!!order.kitchenSent || !!order.paid);
     }).sort(function (a, b) {
       return String(a.created || "").localeCompare(String(b.created || ""));
     });
@@ -312,15 +331,29 @@
     });
   }
 
+  var printed = {};
+
   function detectNew(all) {
     var firstBoot = !Object.keys(seen).length;
     (all || []).forEach(function (order) {
       if (!order || !order.id) return;
       var was = seen[order.id];
-      seen[order.id] = { status: order.status, paid: !!order.paid };
+      var sent = !!(order.kitchenSent || order.paid);
+      seen[order.id] = { status: order.status, paid: !!order.paid, kitchenSent: !!order.kitchenSent };
       if (firstBoot) return;
-      if (order.paid && (!was || !was.paid)) showFlash(order);
+      // Boss dispatch (kitchenSent) or first paid mark → flash + silent auto-print.
+      var justSent = order.kitchenSent && (!was || !was.kitchenSent);
+      var justPaid = order.paid && (!was || !was.paid);
+      if (sent && (justSent || justPaid)) showFlash(order);
     });
+  }
+
+  function canAutoPrint() {
+    if (!cfg.autoPrint || cfg.tech === "none") return false;
+    if (cfg.tech === "network") return !!cfg.host;
+    if (cfg.tech === "serial") return !!serialPort;
+    // browser print always asks the OS — never auto from dispatch
+    return false;
   }
 
   function lineNeedsExpand(line) {
@@ -399,7 +432,8 @@
   function showFlash(order) {
     flashing = order;
     clearTimeout(flashTimer);
-    $("flash-name").textContent = (order.guest && order.guest.name) || "Sin nombre";
+    var guest = (order.guest && order.guest.name) || "Sin nombre";
+    $("flash-name").textContent = guest;
     $("flash-meta").textContent = order.id + " · " + (stampLine(order) || when(order)) + " · " + where(order);
     var allergy = allergyBanner(order);
     var allergyNode = $("flash-allergy");
@@ -410,7 +444,10 @@
     $("flash-items").innerHTML = renderItems(itemLines(order), true);
     $("flash-total").textContent = money(order.total);
     $("flash").hidden = false;
-    if (cfg.autoPrint && cfg.tech !== "none") printTicket(order);
+    if (canAutoPrint() && !printed[order.id]) {
+      printed[order.id] = true;
+      printTicket(order, { silent: true });
+    }
     flashTimer = setTimeout(function () {
       if (flashing && flashing.id === order.id) hideFlash();
     }, FLASH_MS);
@@ -470,6 +507,7 @@
           (stamp ? '<p class="detail-stamp">' + escapeHtml(stamp) + "</p>" : "") +
           kitchenBit +
         "</div>";
+      var guestName = ((order.guest && order.guest.name) || "Sin nombre").toUpperCase();
       return (
         '<article class="ticket-card' +
           (order.status === "nueva" ? " is-hot" : "") +
@@ -483,11 +521,12 @@
             badge +
             (allergy ? '<span class="badge allergy">Alergia</span>' : "") +
           "</div>" +
+          '<p class="order-num">' + escapeHtml(order.id) + "</p>" +
+          '<p class="who">' + escapeHtml(guestName) + "</p>" +
           '<h3 class="dish-title">' + escapeHtml(title) + "</h3>" +
-          '<p class="who">' + escapeHtml((order.guest && order.guest.name) || "—") + "</p>" +
           (allergy && !open ? '<p class="allergy-banner is-compact">' + escapeHtml(allergy) + "</p>" : "") +
-          '<p class="meta stamp">' + escapeHtml(stamp || (order.id + " · " + when(order))) + "</p>" +
-          '<p class="meta soft">' + escapeHtml(order.id) + " · " + lines.length + (lines.length === 1 ? " ítem" : " ítems") + "</p>" +
+          '<p class="meta stamp">' + escapeHtml(stamp || when(order)) + "</p>" +
+          '<p class="meta soft">' + lines.length + (lines.length === 1 ? " ítem" : " ítems") + " · " + escapeHtml(where(order)) + "</p>" +
           '<button type="button" class="expand-btn" data-expand="' + order.id + '" aria-expanded="' + (open ? "true" : "false") + '">' +
             (open ? "Cerrar pedido" : "Ver pedido") +
           "</button>" +
@@ -525,19 +564,33 @@
     return new Uint8Array(chunks);
   }
   function buildEscPos(order) {
-    var parts = [bytes(0x1b, 0x40), bytes(0x1b, 0x61, 0x01), bytes(0x1d, 0x21, 0x11), bytes("SNACK HUNTER\n"), bytes(0x1d, 0x21, 0x00), bytes("COMANDA\n"), bytes(0x1b, 0x61, 0x00)];
-    parts.push(bytes(0x1d, 0x21, 0x11), bytes(((order.guest && order.guest.name) || "") + "\n"), bytes(0x1d, 0x21, 0x00));
-    parts.push(bytes(order.id + "\n" + where(order) + "\n"));
+    var guest = ((order.guest && order.guest.name) || "SIN NOMBRE").toUpperCase();
+    var stamp = stampLine(order) || when(order) || "";
+    var parts = [
+      bytes(0x1b, 0x40),
+      bytes(0x1b, 0x61, 0x01),
+      bytes(0x1d, 0x21, 0x00), bytes("SNACK HUNTER\n"),
+      bytes("COMANDA DE COCINA\n"),
+      bytes("--------------------------------\n"),
+      bytes(0x1d, 0x21, 0x11), bytes(String(order.id || "") + "\n"),
+      bytes(0x1d, 0x21, 0x00),
+      bytes("--------------------------------\n"),
+      bytes(0x1d, 0x21, 0x11), bytes(guest + "\n"),
+      bytes(0x1d, 0x21, 0x00),
+      bytes(0x1b, 0x61, 0x00),
+      bytes((stamp ? stamp + "\n" : "") + where(order) + " · " + (order.pay || "") + "\n"),
+      bytes("--------------------------------\n")
+    ];
     var allergy = allergyBanner(order);
     if (allergy) {
       parts.push(bytes(0x1d, 0x21, 0x11), bytes(allergy + "\n"), bytes(0x1d, 0x21, 0x00), bytes("\n"));
     }
     itemLines(order).forEach(function (row) {
-      parts.push(bytes(row.name + "\n"));
+      parts.push(bytes(0x1d, 0x21, 0x01), bytes(row.name + "\n"), bytes(0x1d, 0x21, 0x00));
       if (row.note) parts.push(bytes("  " + row.note + "\n"));
       if (row.expand && row.parts.length) parts.push(bytes("  " + row.parts.join(", ") + "\n"));
     });
-    parts.push(bytes("\n" + money(order.total) + "\n\n"));
+    parts.push(bytes("--------------------------------\n"), bytes("TOTAL  " + money(order.total) + "\n\n\n"));
     if (cfg.autoCut) parts.push(bytes(0x1d, 0x56, 0x00));
     var total = 0; parts.forEach(function (p) { total += p.length; });
     var out = new Uint8Array(total); var o = 0;
@@ -551,18 +604,25 @@
   function printBrowser(order) {
     var frame = $("print-frame");
     if (!frame) return Promise.resolve();
+    var guest = ((order.guest && order.guest.name) || "Sin nombre").toUpperCase();
     var items = itemLines(order).map(function (row) {
-      return "<div><b>" + escapeHtml(row.name) + "</b>" +
-        (row.note ? "<div>" + escapeHtml(row.note) + "</div>" : "") +
-        (row.expand && row.parts.length ? "<div>" + escapeHtml(row.parts.join(" · ")) + "</div>" : "") +
+      return "<div style='margin:6px 0'><b style='font-size:15px'>" + escapeHtml(row.name) + "</b>" +
+        (row.note ? "<div style='opacity:.75'>" + escapeHtml(row.note) + "</div>" : "") +
+        (row.expand && row.parts.length ? "<div style='opacity:.65;font-size:12px'>" + escapeHtml(row.parts.join(" · ")) + "</div>" : "") +
         "</div>";
     }).join("");
     var allergy = allergyBanner(order);
-    frame.srcdoc = "<!doctype html><html><body style='font-family:monospace;padding:8px'>" +
-      "<b>SNACK HUNTER</b><br>" + escapeHtml((order.guest && order.guest.name) || "") + "<br>" +
-      escapeHtml(order.id) +
-      (allergy ? "<div style='font-weight:700;margin:8px 0;letter-spacing:.04em'>" + escapeHtml(allergy) + "</div>" : "") +
-      "<hr>" + items + "<hr>" + money(order.total) +
+    var stamp = stampLine(order) || when(order) || "";
+    frame.srcdoc = "<!doctype html><html><body style='font-family:ui-monospace,Menlo,Consolas,monospace;padding:14px;color:#111;max-width:320px'>" +
+      "<div style='text-align:center;letter-spacing:.18em;font-size:11px;font-weight:700'>SNACK HUNTER</div>" +
+      "<div style='text-align:center;font-size:11px;margin:2px 0 10px;opacity:.7'>COMANDA DE COCINA</div>" +
+      "<div style='text-align:center;font-size:28px;font-weight:800;letter-spacing:.04em'>" + escapeHtml(order.id || "") + "</div>" +
+      "<div style='text-align:center;font-size:22px;font-weight:800;margin:8px 0 4px'>" + escapeHtml(guest) + "</div>" +
+      "<div style='text-align:center;font-size:12px;opacity:.7;margin-bottom:10px'>" + escapeHtml(stamp) + " · " + escapeHtml(where(order)) + "</div>" +
+      (allergy ? "<div style='font-weight:800;margin:8px 0;letter-spacing:.05em;border:1px solid #111;padding:6px'>" + escapeHtml(allergy) + "</div>" : "") +
+      "<hr style='border:0;border-top:1px solid #111'>" + items +
+      "<hr style='border:0;border-top:1px solid #111'>" +
+      "<div style='display:flex;justify-content:space-between;font-weight:800;margin-top:8px'><span>TOTAL</span><span>" + money(order.total) + "</span></div>" +
       "<script>onload=function(){print()}<\/script></body></html>";
     return Promise.resolve();
   }
@@ -581,12 +641,20 @@
     }
     return printBrowser(order);
   }
-  function printTicket(order) {
-    if (cfg.tech === "browser" || cfg.tech === "none") return printBrowser(order);
+  function printTicket(order, opts) {
+    opts = opts || {};
+    if (cfg.tech === "none") return Promise.resolve();
+    if (cfg.tech === "browser") {
+      if (opts.silent) return Promise.resolve();
+      return printBrowser(order);
+    }
     var copies = Math.max(1, Math.min(5, Number(cfg.copies) || 1));
     var chain = Promise.resolve();
     for (var n = 0; n < copies; n++) chain = chain.then(function () { return printOnce(order); });
-    return chain.catch(function () { openSettings(); });
+    return chain.catch(function () {
+      // Auto-print from caja dispatch must never ask / open config.
+      if (!opts.silent) openSettings();
+    });
   }
 
   /* chat */

@@ -666,7 +666,7 @@
     var saved = read("sh.settings", {});
     var google = typeof saved.googleClientId === "string" ? saved.googleClientId.trim() : "";
     if (google) HOUSE.googleClientId = google;
-    return {
+    var out = {
       delivery: saved.delivery !== false,
       fee: typeof saved.fee === "number" ? saved.fee : 250,
       tax: typeof saved.tax === "number" ? saved.tax : 0.07,
@@ -674,14 +674,19 @@
       zelle: saved.zelle || "",
       googleClientId: google || HOUSE.googleClientId || ""
     };
+    if (saved.printer && typeof saved.printer === "object") out.printer = saved.printer;
+    return out;
   }
 
   function saveSettings(next) {
+    var prev = read("sh.settings", {}) || {};
     var merged = Object.assign({}, settings(), next || {});
     if (typeof merged.googleClientId === "string") {
       HOUSE.googleClientId = merged.googleClientId.trim();
       merged.googleClientId = HOUSE.googleClientId;
     }
+    if (next && next.printer) merged.printer = Object.assign({}, prev.printer || {}, next.printer);
+    else if (prev.printer && !merged.printer) merged.printer = prev.printer;
     write("sh.settings", merged);
   }
 
@@ -1130,6 +1135,8 @@
           paid: row.paid != null ? row.paid : remote.paid,
           kitchenResult: row.kitchenResult != null ? row.kitchenResult : remote.kitchenResult,
           kitchenNote: row.kitchenNote != null ? row.kitchenNote : remote.kitchenNote,
+          kitchenSent: row.kitchenSent != null ? row.kitchenSent : remote.kitchenSent,
+          kitchenSentAt: row.kitchenSentAt != null ? row.kitchenSentAt : remote.kitchenSentAt,
           allergy: row.allergy != null ? row.allergy : remote.allergy,
           updatedAt: row.updatedAt || remote.updatedAt
         });
@@ -1174,6 +1181,22 @@
         return fresh;
       }).catch(function () { return row; });
     }));
+  }
+
+  /** Boss desk: mark paid + dispatch to cocina (triggers flash + auto-print there). */
+  function dispatchToKitchen(id) {
+    return patchOrder(id, {
+      paid: true,
+      kitchenSent: true,
+      kitchenSentAt: new Date().toISOString(),
+      status: "nueva"
+    });
+  }
+
+  /** Boss desk: close a ready ticket out of the live board. */
+  function closeReadyOrder(id, how) {
+    var status = how === "entregada" ? "entregada" : "recogida";
+    return patchOrder(id, { status: status, paid: true });
   }
 
   function patchOrder(id, patch) {
@@ -1564,6 +1587,8 @@
     loadOrders: loadOrders,
     refreshMine: refreshMine,
     patchOrder: patchOrder,
+    dispatchToKitchen: dispatchToKitchen,
+    closeReadyOrder: closeReadyOrder,
     newId: newId,
     newTestId: newTestId,
     newPurchaseId: newPurchaseId,

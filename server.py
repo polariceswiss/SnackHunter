@@ -478,7 +478,11 @@ class Handler(SimpleHTTPRequestHandler):
             result = str(patch.get("kitchenResult") or "").strip().lower()
             if result in {"ok", "notes", "prep"}:
                 change["kitchenResult"] = result
-        if not any(key in change for key in ("status", "paid", "kitchenNote", "kitchenResult")):
+        if "kitchenSent" in patch:
+            change["kitchenSent"] = bool(patch.get("kitchenSent"))
+        if "kitchenSentAt" in patch:
+            change["kitchenSentAt"] = str(patch.get("kitchenSentAt") or "").strip()[:40]
+        if not any(key in change for key in ("status", "paid", "kitchenNote", "kitchenResult", "kitchenSent", "kitchenSentAt")):
             self._json(400, {"error": "mal"})
             return
         # Stamp so desks merge without wiping fresher kitchen/caja moves.
@@ -713,13 +717,48 @@ class Handler(SimpleHTTPRequestHandler):
         google = str(raw.get("googleClientId") or "").strip()[:200]
         if not google or ".apps.googleusercontent.com" not in google:
             google = _google_client_id()
-        return {
+        printer = self._printer(raw.get("printer"))
+        out = {
             "delivery": raw.get("delivery") is not False,
             "fee": int(fee) if isinstance(fee, (int, float)) and not isinstance(fee, bool) and 0 <= int(fee) <= 10000 else 250,
             "tax": float(tax) if isinstance(tax, (int, float)) and not isinstance(tax, bool) and 0 <= float(tax) <= 0.3 else 0.07,
             "zelle": str(raw.get("zelle") or "")[:80],
             "pin": pin,
             "googleClientId": google,
+        }
+        if printer:
+            out["printer"] = printer
+        return out
+
+    def _printer(self, raw):
+        """Kitchen printer profile (staff book only — never public)."""
+        if not isinstance(raw, dict):
+            return {}
+        tech = str(raw.get("tech") or "none").strip().lower()
+        if tech not in ("browser", "network", "serial", "none"):
+            tech = "none"
+        try:
+            port = int(raw.get("port") or 9100)
+        except (TypeError, ValueError):
+            port = 9100
+        if not (1 <= port <= 65535):
+            port = 9100
+        try:
+            copies = int(raw.get("copies") or 1)
+        except (TypeError, ValueError):
+            copies = 1
+        width = str(raw.get("width") or "80")
+        if width not in ("58", "80"):
+            width = "80"
+        return {
+            "tech": tech,
+            "host": str(raw.get("host") or "").strip()[:120],
+            "port": port,
+            "width": width,
+            "copies": max(1, min(5, copies)),
+            "autoPrint": raw.get("autoPrint") is not False,
+            "autoCut": raw.get("autoCut") is not False,
+            "setupDone": bool(raw.get("setupDone")),
         }
 
     def _clean_order(self, order):
@@ -805,6 +844,8 @@ class Handler(SimpleHTTPRequestHandler):
             "test": bool(order.get("test")),
             "purchaseId": str(order.get("purchaseId") or "")[:64],
             "allergy": str(order.get("allergy") or "").strip().upper()[:160],
+            "kitchenSent": bool(order.get("kitchenSent")),
+            "kitchenSentAt": str(order.get("kitchenSentAt") or "")[:40],
             "sub": num("sub", 500000),
             "fee": num("fee", 10000),
             "tax": num("tax", 100000),

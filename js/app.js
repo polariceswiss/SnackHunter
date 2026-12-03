@@ -620,6 +620,8 @@
       allergy: allergy,
       pay: pay,
       paid: paidNow,
+      kitchenSent: !!paidNow,
+      kitchenSentAt: paidNow ? new Date().toISOString() : "",
       status: "nueva",
       sub: bill.sub,
       fee: bill.fee,
