@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <link rel="preload" href="assets/load-hunter.mp4?v=13" as="video" type="video/mp4">
-  <link rel="stylesheet" href="css/styles.css?v=51">
+  <link rel="stylesheet" href="css/styles.css?v=52">
   <link rel="stylesheet" href="css/order.css?v=43">
   <script type="application/ld+json">
   {
@@ -366,17 +366,24 @@
     <section class="radio" id="radio">
       <div class="wrap radio-grid">
         <div>
-          <p class="eyebrow eyebrow-light" data-i18n="milesEyebrow">Tres millas</p>
-          <h2 data-i18n="cartWalk">Entrega en tres millas.</h2>
-          <p class="lede" data-i18n="cartLede">Dentro de las tres millas, el carrito de golf sale de la casa. Más lejos, se recoge en el mostrador. Escribe la calle o toca el mapa.</p>
+          <p class="eyebrow eyebrow-light" data-i18n="milesEyebrow">2.3 millas</p>
+          <h2 data-i18n="cartWalk">Entrega en 2.3 millas.</h2>
+          <p class="lede" data-i18n="cartLede">Dentro de 2.3 millas, el carrito de golf sale de la casa. Más lejos, se recoge en el mostrador. Escribe la calle o toca el mapa — verás la distancia al instante.</p>
           <form class="radio-search" id="find-form">
             <input id="find-street" type="search" data-i18n-placeholder="streetPh" data-i18n-aria="streetLabel" placeholder="Tu calle, Miami" autocomplete="off" aria-label="Dirección de entrega">
             <button type="submit" data-i18n="find">Buscar</button>
           </form>
           <ul class="suggest" id="find-list"></ul>
-          <p class="radio-live" id="radio-live" data-i18n="live">El carrito cubre tres millas desde la casa.</p>
+          <p class="radio-live" id="radio-live" data-i18n="live">El carrito cubre 2.3 millas desde la casa.</p>
         </div>
-        <div class="map-wrap" id="map" role="application" data-i18n-aria="mapLabel" aria-label="Mapa de las tres millas"></div>
+        <div class="map-stage" id="map-stage">
+          <div class="map-chrome">
+            <button type="button" id="map-home" class="map-tool">Ver casa</button>
+            <button type="button" id="map-me" class="map-tool">Mi ubicación</button>
+            <span id="map-distance" class="map-distance" aria-live="polite">—</span>
+          </div>
+          <div class="map-wrap" id="map" role="application" data-i18n-aria="mapLabel" aria-label="Mapa de entrega 2.3 millas"></div>
+        </div>
       </div>
     </section>
 
@@ -468,6 +475,10 @@
         <p class="drop-read" id="zelle-line" hidden></p>
         <p class="pay-break" id="pay-break"></p>
         <p class="pay-total"><span data-i18n="due">A pagar</span><strong id="pay-total">$0</strong></p>
+        <label class="vault-opt" id="vault-opt">
+          <input type="checkbox" id="vault-consent">
+          <span>Guardar ficha cifrada del pedido (sin tarjeta). <a href="politicas.html">Políticas</a></span>
+        </label>
         <p class="google-note" id="check-error"></p>
         <div class="drawer-actions">
           <button class="btn btn-ghost" id="back-cart" type="button" style="color:var(--ink);border-color:var(--line)" data-i18n="back">Volver</button>
@@ -502,22 +513,7 @@
     </div>
   </aside>
 
-  <div id="consent-sheet" class="consent-sheet" hidden>
-    <div class="consent-panel" role="dialog" aria-modal="true" aria-labelledby="consent-title">
-      <p class="consent-kicker">Tu ficha</p>
-      <h2 id="consent-title">¿Guardamos tu pedido cifrado?</h2>
-      <p class="consent-lede">Puedes seguir viendo la carta sin esto. Si aceptas, la casa guarda una ficha mínima del pedido (nombre, teléfono, correo de Google, método de pago y total) <strong>cifrada</strong> en el servidor de la casa.</p>
-      <ul class="consent-points">
-        <li>No pedimos ni guardamos número de tarjeta ni CVV.</li>
-        <li>Google Sign-In: tu contraseña se queda en Google.</li>
-        <li>Puedes leer las <a href="politicas.html">políticas</a> antes de decidir.</li>
-      </ul>
-      <div class="consent-actions">
-        <button type="button" class="btn btn-ghost" id="consent-no">Seguir sin ficha</button>
-        <button type="button" class="btn btn-solid" id="consent-yes">De acuerdo</button>
-      </div>
-    </div>
-  </div>
+  <div id="welcome-toast" class="welcome-toast" hidden aria-live="polite"></div>
 
   <nav class="dock" data-i18n-aria="dockLabel" aria-label="La casa">
     <a href="#top">
@@ -546,9 +542,9 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="js/i18n.js?v=13"></script>
-  <script src="js/house.js?v=31"></script>
-  <script src="js/app.js?v=39"></script>
+  <script src="js/i18n.js?v=14"></script>
+  <script src="js/house.js?v=32"></script>
+  <script src="js/app.js?v=40"></script>
   <script src="js/main.js?v=18"></script>
   <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
   <script src="js/voice.js?v=10"></script>

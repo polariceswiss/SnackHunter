@@ -10,7 +10,7 @@
     city: "Miami, FL 33126",
     phone: "+17862905242",
     phonePretty: "786.290.5242",
-    radiusMi: 3,
+    radiusMi: 2.3,
     cartMph: 12,
     prepMin: 18,
     googleClientId: "",

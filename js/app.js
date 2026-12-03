@@ -51,7 +51,7 @@
           (rule ? '<div class="rules"><p>' + rule + "</p></div>" : "") +
         "</section>"
       );
-    }).join("") + '<p class="counter-note">' + tr("El carrito de golf cubre tres millas. Más lejos, se recoge en la casa.", "The golf cart covers three miles. Farther out, you pick it up at the house.", "Le chariot de golf couvre trois milles. Plus loin, on retire à la maison.") + "</p>";
+    }).join("") + '<p class="counter-note">' + tr("El carrito de golf cubre 2.3 millas. Más lejos, se recoge en la casa.", "The golf cart covers 2.3 miles. Farther out, you pick it up at the house.", "Le chariot de golf couvre 2,3 milles. Plus loin, on retire à la maison.") + "</p>";
     root.querySelectorAll(".dish-open").forEach(function (btn) {
       btn.addEventListener("click", function () {
         var dish = btn.closest(".dish");
@@ -225,37 +225,52 @@
     mountGoogle();
   }
 
-  var pendingAfterConsent = null;
+  function firstName(who) {
+    var raw = (who && (who.name || who.email)) || "";
+    return String(raw).trim().split(/\s+/)[0] || "";
+  }
 
-  function openConsent(thenFn) {
-    pendingAfterConsent = typeof thenFn === "function" ? thenFn : null;
-    var sheet = document.getElementById("consent-sheet");
-    if (!sheet) {
-      if (pendingAfterConsent) pendingAfterConsent();
+  function showWelcome(who) {
+    var toast = document.getElementById("welcome-toast");
+    if (!toast) return;
+    var name = firstName(who);
+    toast.textContent = name
+      ? tr("Bienvenido, ", "Welcome, ", "Bienvenue, ") + name + "."
+      : tr("Bienvenido.", "Welcome.", "Bienvenue.");
+    toast.hidden = false;
+    toast.classList.remove("is-on");
+    void toast.offsetWidth;
+    toast.classList.add("is-on");
+    clearTimeout(showWelcome._t);
+    showWelcome._t = setTimeout(function () {
+      toast.classList.remove("is-on");
+      toast.hidden = true;
+    }, 3200);
+  }
+
+  function paintMapDistance(lat, lng) {
+    var chip = document.getElementById("map-distance");
+    if (!chip) return;
+    if (lat == null || lng == null) {
+      chip.textContent = tr("Radio 2.3 mi", "Radius 2.3 mi", "Rayon 2,3 mi");
+      chip.classList.remove("is-in", "is-out");
       return;
     }
-    sheet.hidden = false;
+    var miles = SH.milesBetween(HOUSE.lat, HOUSE.lng, lat, lng);
+    var inside = miles <= HOUSE.radiusMi + 0.05;
+    chip.textContent = milesLabel(miles) + (inside
+      ? tr(" · en rango", " · in range", " · dans le rayon")
+      : tr(" · fuera de rango", " · out of range", " · hors rayon"));
+    chip.classList.toggle("is-in", inside);
+    chip.classList.toggle("is-out", !inside);
   }
 
-  function closeConsent() {
-    var sheet = document.getElementById("consent-sheet");
-    if (sheet) sheet.hidden = true;
-  }
-
-  function decideConsent(agree) {
-    if (typeof SH.saveConsent === "function") SH.saveConsent(agree);
-    closeConsent();
-    var next = pendingAfterConsent;
-    pendingAfterConsent = null;
-    if (typeof next === "function") next();
-  }
-
-  function ensureConsentThen(fn) {
-    if (typeof SH.hasConsentDecision === "function" && SH.hasConsentDecision()) {
-      fn();
-      return;
+  function stayOnMap() {
+    var stage = document.getElementById("map-stage") || document.getElementById("radio");
+    if (stage && stage.scrollIntoView) {
+      stage.scrollIntoView({ behavior: "smooth", block: "center" });
     }
-    openConsent(fn);
+    if (map) setTimeout(function () { map.invalidateSize(); }, 120);
   }
 
   function openDrawer(view) {
@@ -308,6 +323,8 @@
     }
     var cfg = SH.settings();
     document.getElementById("opt-carrito").disabled = !cfg.delivery;
+    var vaultBox = document.getElementById("vault-consent");
+    if (vaultBox && typeof SH.hasConsent === "function") vaultBox.checked = !!SH.hasConsent();
     paintService();
     paintDrop();
     paintPay();
@@ -361,7 +378,9 @@
     if (miles > HOUSE.radiusMi + 0.05) {
       service = "recoger";
       paintService();
-      if (note) note.textContent = tr("Quedas fuera de las tres millas. Lo preparo para recoger en la casa.", "You're outside the three miles. I'll set it for pickup at the house.", "Tu es hors des trois milles. Je la prépare à retirer à la maison.");
+      if (note) note.textContent = tr("Quedas fuera de las 2.3 millas (", "You're outside the 2.3 miles (", "Tu es hors des 2,3 milles (") + milesLabel(miles) + tr("). Lo preparo para recoger en la casa.", "). I'll set it for pickup at the house.", "). Je la prépare à retirer à la maison.");
+      setDrop({ label: label, lat: lat, lng: lng, door: doorValue() });
+      stayOnMap();
       return;
     }
     service = "carrito";
@@ -369,11 +388,11 @@
     if (locked && street && street.value) label = street.value;
     else if (street) street.value = label;
     setDrop({ label: label, lat: lat, lng: lng, door: doorValue() });
-    if (map) map.flyTo([lat, lng], 17, { duration: 0.5 });
+    stayOnMap();
     var read = document.getElementById("drop-read");
     if (read) {
       read.textContent = /\d/.test(label)
-        ? label + " · " + miles.toFixed(1) + tr(" millas. Si la puerta es otra, escríbela abajo.", " miles. If the door is different, type it below.", " milles. Si la porte est autre, écris-la en dessous.")
+        ? label + " · " + milesLabel(miles) + tr(". Si la puerta es otra, escríbela abajo.", ". If the door is different, type it below.", ". Si la porte est autre, écris-la en dessous.")
         : tr("El GPS marcó la calle, sin el número. Escríbelo, y la puerta si hace falta.", "The GPS marked the street, without the number. Type it, and the door if you need it.", "Le GPS a marqué la rue, sans le numéro. Écris-le, et la porte s'il le faut.");
     }
   }
@@ -403,9 +422,15 @@
   function setDrop(next) {
     drop = next;
     try { localStorage.setItem("sh.drop", JSON.stringify(next)); } catch (e) {}
-    if (pin && next) pin.setLatLng([next.lat, next.lng]);
-    if (map && next) map.flyTo([next.lat, next.lng], 16, { duration: 0.6 });
+    if (pin && next) {
+      pin.setOpacity(1);
+      pin.setLatLng([next.lat, next.lng]);
+    }
+    if (map && next) {
+      map.setView([next.lat, next.lng], Math.min(16, Math.max(13, map.getZoom() || 14)), { animate: true });
+    }
     paintDrop();
+    paintMapDistance(next && next.lat, next && next.lng);
   }
 
   function paintDrop() {
@@ -413,23 +438,21 @@
     var live = document.getElementById("radio-live");
     if (!drop) {
       if (node) { node.textContent = tr("Escribe la calle con el número. El GPS la marca, la puerta la pones tú.", "Type the street with the number. The GPS marks it, you add the door.", "Écris la rue avec le numéro. Le GPS la marque, la porte tu l'ajoutes."); node.classList.remove("is-out"); }
-      if (live) live.textContent = tr("El carrito cubre tres millas desde la casa.", "The cart covers three miles from the house.", "Le chariot couvre trois milles depuis la maison.");
+      if (live) live.textContent = tr("El carrito cubre 2.3 millas desde la casa. Pon la dirección para ver la distancia.", "The cart covers 2.3 miles from the house. Enter an address to see the distance.", "Le chariot couvre 2,3 milles depuis la maison. Entre une adresse pour voir la distance.");
+      paintMapDistance(null, null);
       return;
     }
     var miles = SH.milesBetween(HOUSE.lat, HOUSE.lng, drop.lat, drop.lng);
     var inside = miles <= HOUSE.radiusMi + 0.05;
     var sentence = inside
-      ? drop.label + " · " + milesLabel(miles) + tr(". El carrito llega en unos ", ". The cart arrives in about ", ". Le chariot arrive dans environ ") + SH.eta(miles) + tr(" minutos.", " minutes.", " minutes.")
-      : drop.label + tr(" queda a ", " is ", " est à ") + milesLabel(miles) + tr(", fuera del círculo. Lo preparamos para recoger.", " away, outside the circle. We'll set it for pickup.", ", hors du cercle. On la prépare à retirer.");
+      ? drop.label + " · " + milesLabel(miles) + tr(" del 3799 · en rango · ~", " from the 3799 · in range · ~", " du 3799 · dans le rayon · ~") + SH.eta(miles) + tr(" min", " min", " min")
+      : drop.label + " · " + milesLabel(miles) + tr(" del 3799 · fuera de las 2.3 mi (recoger)", " from the 3799 · outside 2.3 mi (pickup)", " du 3799 · hors 2,3 mi (retrait)");
     if (node) {
       node.textContent = sentence;
       node.classList.toggle("is-out", !inside);
     }
     if (live) live.textContent = sentence;
-    if (!inside && service === "carrito") {
-      service = "recoger";
-      paintService();
-    }
+    paintMapDistance(drop.lat, drop.lng);
   }
 
   function searchAddress(q) {
@@ -468,6 +491,7 @@
       input.dataset.touched = "1";
       list.innerHTML = "";
       setDrop(row);
+      stayOnMap();
     });
   }
 
@@ -481,7 +505,7 @@
       demandGoogle();
       return;
     }
-    ensureConsentThen(commitOrder);
+    commitOrder();
   }
 
   function commitOrder() {
@@ -508,7 +532,7 @@
       }
       var miles = SH.milesBetween(HOUSE.lat, HOUSE.lng, drop.lat, drop.lng);
       if (miles > HOUSE.radiusMi + 0.05) {
-        document.getElementById("check-error").textContent = tr("Esa calle está fuera de las tres millas. Pasa a recoger.", "That street is outside the three miles. Switch to pickup.", "Cette rue est hors des trois milles. Passe au retrait.");
+        document.getElementById("check-error").textContent = tr("Esa calle queda a ", "That street is ", "Cette rue est à ") + milesLabel(miles) + tr(" — fuera de 2.3 mi. Pasa a recoger.", " — outside 2.3 mi. Switch to pickup.", " — hors de 2,3 mi. Passe au retrait.");
         service = "recoger";
         paintService();
         return;
@@ -552,9 +576,13 @@
       total: bill.total
     };
     SH.saveProfile({ name: name, phone: phone, email: (SH.profile() && SH.profile().email) || "", google: SH.profile() && SH.profile().google });
+    var vaultBox = document.getElementById("vault-consent");
+    var wantVault = !!(vaultBox && vaultBox.checked);
+    if (wantVault && typeof SH.saveConsent === "function") SH.saveConsent(true);
+    else if (typeof SH.saveConsent === "function" && !SH.hasConsentDecision()) SH.saveConsent(false);
     SH.postOrder(order).then(function (saved) {
       var ticket = saved && saved.id ? saved : order;
-      var vaultPromise = (typeof SH.hasConsent === "function" && SH.hasConsent() && typeof SH.postVault === "function")
+      var vaultPromise = (wantVault && typeof SH.postVault === "function")
         ? SH.postVault({
             orderId: ticket.id,
             pay: ticket.pay,
@@ -682,17 +710,28 @@
     if (drop) {
       pin.setOpacity(1);
       pin.setLatLng([drop.lat, drop.lng]);
-      var near = SH.milesBetween(HOUSE.lat, HOUSE.lng, drop.lat, drop.lng) < 0.8;
-      if (near) map.setView([drop.lat, drop.lng], 16);
+      map.setView([drop.lat, drop.lng], 15);
       paintDrop();
+    } else {
+      paintMapDistance(null, null);
     }
     function refreshMapSize() {
       if (!map) return;
       map.invalidateSize();
-      if (!(drop && SH.milesBetween(HOUSE.lat, HOUSE.lng, drop.lat, drop.lng) < 0.8)) {
-        map.fitBounds(circle.getBounds(), { padding: [28, 28] });
-      }
     }
+    function showHouse() {
+      if (!map) return;
+      map.fitBounds(circle.getBounds(), { padding: [28, 28] });
+      paintMapDistance(drop && drop.lat, drop && drop.lng);
+      stayOnMap();
+    }
+    var homeBtn = document.getElementById("map-home");
+    var meBtn = document.getElementById("map-me");
+    if (homeBtn) homeBtn.addEventListener("click", showHouse);
+    if (meBtn) meBtn.addEventListener("click", function () {
+      stayOnMap();
+      locateGuest(true);
+    });
     setTimeout(refreshMapSize, 200);
     setTimeout(refreshMapSize, 800);
     window.addEventListener("resize", refreshMapSize);
@@ -710,15 +749,17 @@
   function applyGoogleProfile(data) {
     if (!data || !data.email) throw new Error("no email");
     var prev = SH.profile() || {};
-    SH.saveProfile({
+    var profile = {
       name: data.name || data.email,
       email: data.email,
       phone: prev.phone || "",
       google: true,
       picture: data.picture || ""
-    });
+    };
+    SH.saveProfile(profile);
     paintAccount();
     renderCart();
+    showWelcome(profile);
   }
 
   function mountGoogle() {
@@ -825,20 +866,29 @@
   function paintAccount() {
     var who = SH.profile();
     var node = document.getElementById("account-state");
-    var label = who && who.google ? who.name.split(" ")[0] : tr("Entrar", "Sign in", "Entrer");
+    var nick = firstName(who);
+    var label = who && who.google && nick ? nick : tr("Entrar", "Sign in", "Entrer");
     document.querySelectorAll("[data-account]").forEach(function (btn) {
       var dockLabel = btn.querySelector(".dock-label");
-      if (dockLabel) dockLabel.textContent = who && who.google ? who.name.split(" ")[0] : tr("Yo", "Me", "Moi");
+      if (dockLabel) dockLabel.textContent = who && who.google && nick ? nick : tr("Yo", "Me", "Moi");
       else btn.textContent = label;
     });
+    var entrar = document.getElementById("entrar");
+    if (entrar) {
+      entrar.textContent = who && who.google && nick
+        ? tr("Hola, ", "Hi, ", "Salut, ") + nick
+        : tr("Entrar", "Sign in", "Entrer");
+    }
     if (!node) return;
     if (who && who.google) {
-      node.textContent = tr("Sesión Google: ", "Google session: ", "Session Google : ") + who.name + (who.email ? " · " + who.email : "") + ".";
+      node.textContent = tr("Bienvenido, ", "Welcome, ", "Bienvenue, ") + (who.name || nick) +
+        (who.email ? " · " + who.email : "") +
+        tr(". Ya te reconocemos para pedir y hablar con Snack.", ". You're signed in to order and talk with Snack.", ". On te reconnaît pour commander et parler avec Snack.");
     } else if (googleClientId()) {
       node.textContent = tr(
-        "Para pedir, elige tu cuenta Google. No guardamos tu clave — solo el nombre y el correo que Google confirma.",
-        "To order, pick your Google account. We never store your password — only the name and email Google confirms.",
-        "Pour commander, choisis ton compte Google. On ne garde pas ton mot de passe — seulement le nom et l'e-mail confirmés par Google."
+        "Navega libre. Para añadir a la cesta u ordenar con Snack, entra con Google.",
+        "Browse freely. To add to the basket or order with Snack, sign in with Google.",
+        "Navigue librement. Pour ajouter au panier ou commander avec Snack, connecte-toi avec Google."
       );
     } else {
       node.textContent = tr("Todavía sin nombre. El teléfono basta.", "No name yet. The phone is enough.", "Pas encore de nom. Le téléphone suffit.");
@@ -938,7 +988,6 @@
       closeDrawer();
       paintAccount();
     });
-    document.getElementById("find-form").addEventListener("submit", function (event) { event.preventDefault(); });
     bindSuggest(document.getElementById("find-street"), document.getElementById("find-list"));
     bindSuggest(document.getElementById("check-street"), document.getElementById("check-list"));
     document.addEventListener("sh:cart", renderCart);
@@ -952,10 +1001,32 @@
         "Pour commander avec Snack AI, il faut Google. Tu peux continuer à lire la carte sans session."
       ));
     });
-    var yes = document.getElementById("consent-yes");
-    var no = document.getElementById("consent-no");
-    if (yes) yes.addEventListener("click", function () { decideConsent(true); });
-    if (no) no.addEventListener("click", function () { decideConsent(false); });
+    var findForm = document.getElementById("find-form");
+    if (findForm) {
+      findForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var input = document.getElementById("find-street");
+        var list = document.getElementById("find-list");
+        if (!input) return;
+        searchAddress(input.value).then(function (rows) {
+          if (!rows.length) {
+            if (list) list.innerHTML = "<li>" + tr("No encontré esa calle. Prueba otra o toca el mapa.", "I couldn't find that street. Try another or tap the map.", "Rue introuvable. Essaie autre chose ou touche la carte.") + "</li>";
+            stayOnMap();
+            return;
+          }
+          if (list) {
+            list.innerHTML = rows.map(function (row, i) {
+              return '<li><button type="button" data-i="' + i + '">' + row.label + "</button></li>";
+            }).join("");
+            list._rows = rows;
+          }
+          setDrop(rows[0]);
+          input.value = rows[0].label;
+          input.dataset.touched = "1";
+          stayOnMap();
+        }).catch(function () { stayOnMap(); });
+      });
+    }
     document.addEventListener("sh:go-section", function (event) {
       var detail = event.detail || {};
       var section = detail.section;
