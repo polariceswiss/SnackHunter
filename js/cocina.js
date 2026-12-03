@@ -173,6 +173,11 @@
       refreshChat();
       setInterval(refreshChat, 2500);
       armBridge();
+      if (window.SH && typeof SH.playSfx === "function") {
+        // Warm local buffers after PIN unlock (user gesture).
+        try { new Audio("assets/sfx/bell-new.wav").load(); } catch (e) {}
+        try { new Audio("assets/sfx/bell-ready.wav").load(); } catch (e) {}
+      }
     }
     if (lock && !lock.hidden) {
       lock.classList.add("is-leaving");

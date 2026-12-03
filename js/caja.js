@@ -29,6 +29,10 @@
   }
 
   function openDesk() {
+    try {
+      new Audio("assets/sfx/bell-new.wav").load();
+      new Audio("assets/sfx/bell-ready.wav").load();
+    } catch (e) {}
     var lock = document.getElementById("lock");
     if (lock && !lock.hidden) {
       lock.classList.add("is-leaving");
