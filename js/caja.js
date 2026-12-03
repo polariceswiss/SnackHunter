@@ -276,12 +276,37 @@
     return Math.round(n * 100);
   }
 
+  var autoDispatched = {};
+
+  function isClosedStatus(order) {
+    return order.status === "cancelada" || order.status === "recogida" || order.status === "entregada";
+  }
+
+  function payVerifyHint(order) {
+    var map = {
+      efectivo: "Efectivo · verifica el cobro en mostrador",
+      tarjeta: "Tarjeta · confirma el lector",
+      zelle: "Zelle · confirma la transferencia",
+      mostrador: "Mostrador · confirma el cobro"
+    };
+    return map[order.pay] || "Verifica el pago";
+  }
+
   function statusButtons(order) {
     var bits = [];
-    if (!order.kitchenSent && order.status !== "cancelada" && order.status !== "recogida" && order.status !== "entregada") {
+    var open = !isClosedStatus(order);
+    if (open && !order.kitchenSent && !order.paid) {
+      bits.push(
+        '<button type="button" class="boss" data-confirm-pay="' + order.id + '">' +
+          "Confirmar cobro y enviar" +
+        "</button>"
+      );
+      bits.push('<button class="ghost" type="button" data-cancel="' + order.id + '">Cancelar</button>');
+    } else if (open && !order.kitchenSent && order.paid) {
       bits.push('<button type="button" class="boss" data-dispatch="' + order.id + '">Enviar a cocina</button>');
+      bits.push('<button class="ghost" type="button" data-cancel="' + order.id + '">Cancelar</button>');
     }
-    if (order.kitchenSent && order.status !== "cancelada" && order.status !== "recogida" && order.status !== "entregada") {
+    if (order.kitchenSent && open) {
       bits.push('<button class="ghost" type="button" data-reprint="' + order.id + '">Reimprimir comanda</button>');
     }
     if (order.status === "lista") {
@@ -291,19 +316,66 @@
       }
     } else if (order.status === "plancha") {
       bits.push('<button type="button" data-mark-ready="' + order.id + '">Marcar listo</button>');
-      bits.push('<button class="ghost" type="button" data-cancel="' + order.id + '">Cancelar</button>');
-    } else if (order.status === "nueva") {
-      bits.push('<button class="ghost" type="button" data-cancel="' + order.id + '">Cancelar</button>');
     } else if (order.status === "carrito") {
       bits.push('<button type="button" class="boss ready" data-close="' + order.id + '" data-how="entregada">Cerrar · entregado</button>');
-    }
-    if (!order.paid) {
-      bits.push('<button class="ghost" type="button" data-paid="1" data-id="' + order.id + '">Marcar pagado</button>');
     }
     if (order.test) {
       bits.push('<button class="ghost danger" type="button" data-del="' + order.id + '">Borrar prueba</button>');
     }
     return bits.join("");
+  }
+
+  /** Paid orders go straight to kitchen + printer. Unpaid stay in caja until confirm. */
+  function sendPaidToKitchen(order, opts) {
+    opts = opts || {};
+    if (!order || !order.id) return Promise.resolve();
+    if (isClosedStatus(order)) return Promise.resolve();
+    if (order.kitchenSent) return Promise.resolve();
+    if (!order.paid && !opts.forcePaid) {
+      toast("Primero confirma el cobro (" + payVerifyHint(order) + ")", "notes");
+      return Promise.resolve();
+    }
+    autoDispatched[order.id] = true;
+    var hold = Object.assign({}, order, { paid: true });
+    var start = opts.forcePaid && !order.paid
+      ? SH.patchOrder(order.id, { paid: true }).then(function (res) {
+        return (res && res.order) || hold;
+      })
+      : Promise.resolve(hold);
+    return start.then(function (paidOrder) {
+      var fn = typeof SH.dispatchToKitchen === "function"
+        ? SH.dispatchToKitchen(paidOrder.id)
+        : SH.patchOrder(paidOrder.id, {
+          paid: true,
+          kitchenSent: true,
+          kitchenSentAt: new Date().toISOString(),
+          status: "nueva"
+        });
+      return fn.then(function (sent) {
+        if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
+        toast("Pagado · enviado a cocina + impresora", "prep");
+        var ticket = (sent && sent.order) || paidOrder;
+        ticket = Object.assign({}, ticket, {
+          paid: true,
+          kitchenSent: true,
+          kitchenSentAt: ticket.kitchenSentAt || new Date().toISOString(),
+          status: ticket.status === "lista" ? ticket.status : "nueva"
+        });
+        return printComanda(ticket, { force: !!opts.fromClick }).then(function () {
+          return refresh();
+        });
+      });
+    });
+  }
+
+  function drainPaidToKitchen(live) {
+    var due = (live || []).filter(function (o) {
+      return o && o.paid && !o.kitchenSent && !isClosedStatus(o) && !autoDispatched[o.id];
+    });
+    if (!due.length) return;
+    // One at a time so browser print / network stay stable.
+    var next = due[0];
+    sendPaidToKitchen(next, { fromClick: false });
   }
 
   function printComanda(order, opts) {
@@ -393,7 +465,8 @@
       eta: dropInfo ? dropInfo.eta : (HOUSE.prepMin || 18),
       guest: { name: guest, phone: "7865550199", email: "", google: false },
       pay: "efectivo",
-      paid: true,
+      // Sims default unpaid so caja can practice Confirmar cobro → cocina.
+      paid: false,
       kitchenSent: false,
       kitchenSentAt: "",
       status: "nueva",
@@ -578,8 +651,11 @@
     } else if (order.status === "plancha" || order.kitchenResult === "prep") {
       kitchen = '<p class="ticket-kitchen is-prep">PREPARANDO' +
         (prepBit ? " · " + escapeHtml(prepBit) : "") + "</p>";
-    } else if (!order.kitchenSent) {
-      kitchen = '<p class="ticket-kitchen is-wait">En caja · aún no va a cocina</p>';
+    } else if (!order.kitchenSent && !order.paid) {
+      kitchen = '<p class="ticket-kitchen is-wait">Por cobrar · ' + escapeHtml(payVerifyHint(order)) +
+        " · no va a cocina hasta confirmar</p>";
+    } else if (!order.kitchenSent && order.paid) {
+      kitchen = '<p class="ticket-kitchen is-prep">Pagado · enviando a cocina e impresora…</p>';
     } else if (prepBit) {
       kitchen = '<p class="ticket-kitchen is-prep">En cocina · ' + escapeHtml(prepBit) + "</p>";
     }
@@ -716,7 +792,7 @@
   }
 
   function paintDash(live) {
-    var hold = live.filter(function (o) { return !o.kitchenSent && o.status !== "lista"; });
+    var unpaid = live.filter(function (o) { return !o.kitchenSent && !o.paid && o.status !== "lista"; });
     var prep = live.filter(function (o) {
       return o.kitchenSent && (o.status === "nueva" || o.status === "plancha");
     });
@@ -726,7 +802,7 @@
     var p = document.getElementById("stat-prep");
     var r = document.getElementById("stat-ready");
     var n = document.getElementById("stat-notes");
-    if (q) q.textContent = String(hold.length);
+    if (q) q.textContent = String(unpaid.length);
     if (p) p.textContent = String(prep.length);
     if (r) r.textContent = String(ready.length);
     if (n) n.textContent = String(notes.length);
@@ -737,10 +813,14 @@
     var box = document.getElementById("orders");
     if (!box) return;
     if (!live.length) {
-      box.innerHTML = '<p class="empty"><span class="empty-title">Sin pedidos activos</span><span class="empty-sub">Cuando entre uno, despáchalo a cocina desde aquí</span></p>';
+      box.innerHTML = '<p class="empty"><span class="empty-title">Sin pedidos activos</span><span class="empty-sub">Efectivo/Zelle/tarjeta llegan por cobrar · si ya está pagado va solo a cocina</span></p>';
       return;
     }
-    var hold = live.filter(function (o) { return !o.kitchenSent && o.status !== "lista"; });
+    var unpaid = live.filter(function (o) { return !o.kitchenSent && !o.paid; })
+      .sort(function (a, b) {
+        return String(a.created || "").localeCompare(String(b.created || ""));
+      });
+    var paidHold = live.filter(function (o) { return !o.kitchenSent && o.paid; });
     var preparing = live.filter(function (o) { return o.kitchenSent && o.status === "plancha"; })
       .sort(function (a, b) {
         // Most recently put on plancha rises to the top.
@@ -768,7 +848,8 @@
       lane("Listos — cierra para liberar cocina", ready, "ready") +
       lane("Preparando", preparing, "prep") +
       lane("En cocina", cooking, "queue") +
-      lane("Por despachar", hold, "hold");
+      lane("Pagado · enviando", paidHold, "prep") +
+      lane("Por cobrar — verifica pago", unpaid, "hold");
   }
 
   function startOfDay(d) {
@@ -1015,6 +1096,8 @@
     paintLedger();
     paintCalendar();
     paintMap(live);
+    // Already paid (mostrador / confirmed) → kitchen + printer without waiting.
+    drainPaidToKitchen(live);
   }
 
   function refresh() {
@@ -1193,28 +1276,25 @@
       if (reprintOrder) printComanda(reprintOrder, "Comanda reimpresa");
       return;
     }
+    var confirmPay = event.target.closest("button[data-confirm-pay]");
+    if (confirmPay) {
+      var cidPay = confirmPay.getAttribute("data-confirm-pay");
+      var payOrder = (allOrders || []).find(function (o) { return o && o.id === cidPay; });
+      if (!payOrder) return;
+      toast("Cobro confirmado · " + payVerifyHint(payOrder), "ok");
+      sendPaidToKitchen(payOrder, { forcePaid: true, fromClick: true });
+      return;
+    }
     var dispatch = event.target.closest("button[data-dispatch]");
     if (dispatch) {
       var did = dispatch.getAttribute("data-dispatch");
       var holdOrder = (allOrders || []).find(function (o) { return o && o.id === did; });
-      var fn = typeof SH.dispatchToKitchen === "function"
-        ? SH.dispatchToKitchen(did)
-        : SH.patchOrder(did, { paid: true, kitchenSent: true, kitchenSentAt: new Date().toISOString(), status: "nueva" });
-      fn.then(function (sent) {
-        if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
-        toast("Enviado a cocina", "prep");
-        var ticket = (sent && sent.order) || (sent && sent.id ? sent : null) || holdOrder;
-        if (ticket) {
-          ticket = Object.assign({}, ticket, {
-            kitchenSent: true,
-            kitchenSentAt: ticket.kitchenSentAt || new Date().toISOString(),
-            status: ticket.status === "lista" ? ticket.status : "nueva",
-            paid: true
-          });
-          return printComanda(ticket).then(function () { return refresh(); });
-        }
-        return refresh();
-      });
+      if (!holdOrder) return;
+      if (!holdOrder.paid) {
+        toast("Primero confirma el cobro", "notes");
+        return;
+      }
+      sendPaidToKitchen(holdOrder, { fromClick: true });
       return;
     }
     var closeBtn = event.target.closest("button[data-close]");
@@ -1298,7 +1378,15 @@
     var id = btn.getAttribute("data-id");
     var patch = {};
     if (btn.hasAttribute("data-status")) patch.status = btn.getAttribute("data-status");
-    if (btn.hasAttribute("data-paid")) patch.paid = btn.getAttribute("data-paid") === "1";
+    if (btn.hasAttribute("data-paid")) {
+      // Marking paid always routes to kitchen + printer.
+      var paidHit = (allOrders || []).find(function (o) { return o && o.id === id; });
+      if (paidHit) {
+        sendPaidToKitchen(paidHit, { forcePaid: true, fromClick: true });
+        return;
+      }
+      patch.paid = true;
+    }
     SH.patchOrder(id, patch).then(function () { return refresh(); });
   }
   document.getElementById("orders").addEventListener("click", onTicketClick);
