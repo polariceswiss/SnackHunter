@@ -69,7 +69,24 @@
   var activeTab = "pedidos";
   var calCursor = new Date();
   var calSelected = "";
+  var starTimer = null;
   calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth(), 1);
+
+  function showStar(label) {
+    var burst = document.getElementById("star-burst");
+    var text = document.getElementById("star-label");
+    if (!burst) return;
+    if (text) text.textContent = label || "¡Listo!";
+    clearTimeout(starTimer);
+    burst.hidden = false;
+    burst.classList.remove("is-on");
+    void burst.offsetWidth;
+    burst.classList.add("is-on");
+    starTimer = setTimeout(function () {
+      burst.classList.remove("is-on");
+      burst.hidden = true;
+    }, 2000);
+  }
 
   function escapeHtml(value) {
     return String(value || "")
@@ -573,10 +590,12 @@
       if (order.status === "plancha") toast(name + " · preparando", "prep");
       else if (order.kitchenResult === "notes") {
         if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
+        showStar("¡Listo!");
         toast(name + " · LISTO con notas — cierra el pedido", "notes");
         switchTab("pedidos");
       } else if (order.status === "lista") {
         if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
+        showStar("¡Listo!");
         toast(name + " · LISTO — cierra para liberar cocina", "ok");
         switchTab("pedidos");
       }

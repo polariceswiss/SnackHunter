@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=18">
+  <link rel="stylesheet" href="css/caja.css?v=19">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -55,6 +55,13 @@
     </nav>
 
     <div id="toasts" class="toasts" aria-live="polite"></div>
+
+    <section id="star-burst" class="star-burst" hidden aria-live="assertive">
+      <div class="star-burst-inner">
+        <svg class="star-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.2l2.9 6.4 7 .8-5.2 4.7 1.4 6.8L12 17.8 5.9 20.9l1.4-6.8L2.1 9.4l7-.8z"/></svg>
+        <p id="star-label" class="star-label">Listo</p>
+      </div>
+    </section>
 
     <div class="desk-layout">
       <div class="desk-main">
@@ -234,6 +241,6 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
   <script src="js/house.js?v=41"></script>
-  <script src="js/caja.js?v=24"></script>
+  <script src="js/caja.js?v=25"></script>
 </body>
 </html>

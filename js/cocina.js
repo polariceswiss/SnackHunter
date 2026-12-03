@@ -228,14 +228,15 @@
       if (order.status === "lista") pending.push(order);
       else if (order.status === "nueva" || order.status === "plancha") cook.push(order);
     });
+    // Arrival priority: oldest first fills the left slots; closing one shifts the rest up.
     cook.sort(function (a, b) {
       var ra = queueRank(a);
       var rb = queueRank(b);
       if (ra !== rb) return ra - rb;
-      return String(b.kitchenSentAt || b.created || "").localeCompare(String(a.kitchenSentAt || a.created || ""));
+      return String(a.kitchenSentAt || a.created || "").localeCompare(String(b.kitchenSentAt || b.created || ""));
     });
     pending.sort(function (a, b) {
-      return String(b.readyAt || b.updatedAt || b.created || "").localeCompare(String(a.readyAt || a.updatedAt || a.created || ""));
+      return String(a.readyAt || a.updatedAt || a.created || "").localeCompare(String(b.readyAt || b.updatedAt || b.created || ""));
     });
     return { cook: cook, pending: pending };
   }
@@ -359,7 +360,7 @@
       card.classList.add("is-closing");
       setTimeout(function () {
         if (typeof after === "function") after();
-      }, 300);
+      }, 420);
       return;
     }
     if (typeof after === "function") after();
@@ -433,7 +434,7 @@
             pendingRows = nextPending;
             paintAll();
             resolve(rows);
-          }, 280);
+          }, 420);
         });
       }
       rows = next;
@@ -599,6 +600,7 @@
 
   function orderCardHtml(order, index, mode) {
     var lines = itemLines(order);
+    var open = !!expanded[order.id];
     var badge = order.status === "plancha" ? '<span class="badge plancha">Preparando</span>' :
       order.status === "lista" ? '<span class="badge lista">Pendiente recoger</span>' :
       '<span class="badge paid">Nuevo</span>';
@@ -622,12 +624,16 @@
     var stamp = stampLine(order);
     var guestName = ((order.guest && order.guest.name) || "Sin nombre").toUpperCase();
     var prep = window.SH && typeof SH.prepLabel === "function" ? SH.prepLabel(order) : "";
+    var preview = lines.length
+      ? escapeHtml(lines[0].name) + (lines.length > 1 ? " +" + (lines.length - 1) : "")
+      : "Pedido";
     return (
       '<article class="ticket-card is-comanda' +
         (order.status === "nueva" ? " is-hot" : "") +
         (order.status === "plancha" ? " is-prep" : "") +
         (order.status === "lista" ? " is-ready" : "") +
         (allergy ? " has-allergy" : "") +
+        (open ? " is-expanded" : "") +
         '" data-id="' + order.id + '" style="--i:' + index + '">' +
         '<div class="ticket-top">' +
           '<span class="ord">#' + ("0" + (index + 1)).slice(-2) + "</span>" +
@@ -636,11 +642,20 @@
         "</div>" +
         '<p class="order-num">' + escapeHtml(order.id) + "</p>" +
         '<p class="who">' + escapeHtml(guestName) + "</p>" +
+        '<p class="dish-preview">' + preview + "</p>" +
         '<p class="meta stamp">' + escapeHtml(stamp || when(order)) + (prep ? " · prep " + escapeHtml(prep) : "") + "</p>" +
-        '<p class="meta soft">' + escapeHtml(where(order)) + " · " + escapeHtml(order.pay || "") + " · " + money(order.total) + "</p>" +
-        (allergy ? '<p class="allergy-banner is-compact">' + escapeHtml(allergy) + "</p>" : "") +
-        '<ol class="comanda-list">' + renderItems(lines, true) + "</ol>" +
-        kitchenBit +
+        '<p class="meta soft">' + lines.length + (lines.length === 1 ? " ítem" : " ítems") +
+          " · " + escapeHtml(where(order)) + " · " + money(order.total) + "</p>" +
+        (allergy && !open ? '<p class="allergy-banner is-compact">' + escapeHtml(allergy) + "</p>" : "") +
+        '<button type="button" class="expand-btn" data-expand="' + order.id + '" aria-expanded="' + (open ? "true" : "false") + '">' +
+          (open ? "Cerrar detalle" : "Ver pedido") +
+        "</button>" +
+        '<div class="ticket-detail' + (open ? " is-open" : "") + '"' + (open ? "" : " hidden") + ">" +
+          (allergy ? '<p class="allergy-banner">' + escapeHtml(allergy) + "</p>" : "") +
+          '<p class="detail-kicker">Comanda</p>' +
+          '<ol class="comanda-list">' + renderItems(lines, true) + "</ol>" +
+          kitchenBit +
+        "</div>" +
         '<div class="actions">' + actions + "</div>" +
       "</article>"
     );
@@ -1081,6 +1096,13 @@
   }
 
   function onCookClick(event) {
+    var exp = event.target.closest("button[data-expand]");
+    if (exp) {
+      var eid = exp.getAttribute("data-expand");
+      expanded[eid] = !expanded[eid];
+      paintAll();
+      return;
+    }
     var prep = event.target.closest("button[data-prep]");
     if (prep) {
       var pid = prep.getAttribute("data-prep");
