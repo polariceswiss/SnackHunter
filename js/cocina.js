@@ -187,6 +187,7 @@
     var text = $("star-label");
     if (!burst) return;
     if (text) text.textContent = label || "Listo";
+    if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
     clearTimeout(starTimer);
     burst.hidden = false;
     burst.classList.remove("is-on");
@@ -444,6 +445,7 @@
     $("flash-items").innerHTML = renderItems(itemLines(order), true);
     $("flash-total").textContent = money(order.total);
     $("flash").hidden = false;
+    if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
     if (canAutoPrint() && !printed[order.id]) {
       printed[order.id] = true;
       printTicket(order, { silent: true });

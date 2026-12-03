@@ -13,10 +13,7 @@
 body {
   margin: 0;
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse at 12% -10%, rgba(224, 168, 74, 0.16), transparent 42%),
-    radial-gradient(ellipse at 90% 20%, rgba(90, 150, 110, 0.08), transparent 40%),
-    #100e0c;
+  background: #000;
   color: var(--paper);
   font-family: var(--sans);
 }
@@ -31,9 +28,7 @@ button, input { font: inherit; }
   inset: 0;
   pointer-events: none;
   z-index: 0;
-  background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.15), transparent 30%),
-    repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(255, 255, 255, 0.012) 2px, rgba(255, 255, 255, 0.012) 3px);
+  background: #000;
 }
 
 .lock,
@@ -109,12 +104,15 @@ input {
 }
 #pin-form button, .book button, #save-prices, .ticket .actions button, .chat-form button {
   border: 0;
-  background: linear-gradient(165deg, #2a231c, #171411);
+  background: #1a1714;
   color: #fff8f2;
   border-radius: 999px;
-  min-height: 2.7rem;
-  padding: 0.45rem 1.1rem;
+  min-height: 2.55rem;
+  padding: 0.45rem 1rem;
   cursor: pointer;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-size: 0.72rem;
@@ -428,13 +426,25 @@ input {
 }
 .dash-card {
   border-radius: 1rem;
-  padding: 0.85rem 0.9rem;
-  border: 1px solid rgba(243, 238, 230, 0.12);
-  background: linear-gradient(160deg, rgba(36, 30, 24, 0.92), rgba(14, 12, 10, 0.96));
-  animation: ticket-in 0.45s ease both;
+  padding: 0.9rem 0.95rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.05);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  animation: none;
+  transition: border-color 0.2s ease, background 0.2s ease;
 }
-.dash-card.is-prep { border-color: rgba(224, 168, 74, 0.45); }
-.dash-card.is-ready { border-color: rgba(90, 150, 110, 0.45); }
+.dash-card.is-prep {
+  border-color: rgba(224, 168, 74, 0.5);
+  background: rgba(224, 168, 74, 0.1);
+}
+.dash-card.is-ready {
+  border-color: rgba(90, 150, 110, 0.5);
+  background: rgba(90, 150, 110, 0.12);
+}
+.dash-card.is-queue {
+  border-color: rgba(255, 255, 255, 0.14);
+}
 .dash-card h3 {
   margin: 0.2rem 0 0;
   font-family: var(--display);
@@ -560,6 +570,12 @@ input {
   background: rgba(90, 150, 110, 0.12);
 }
 .ticket.is-ready::before { background: #4f8f62; }
+.ticket.is-closing {
+  opacity: 0;
+  transform: translateY(10px) scale(0.98);
+  transition: opacity 0.28s ease, transform 0.28s ease;
+  pointer-events: none;
+}
 
 .ticket-hit {
   position: relative;
@@ -761,25 +777,51 @@ input {
 .ticket .actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-top: 0.85rem;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.95rem;
+  padding-top: 0.85rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
 .ticket .actions button {
-  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+  transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease;
 }
 .ticket .actions button:hover { transform: translateY(-1px); }
 .ticket .actions button.ghost {
   background: transparent;
   color: var(--paper);
-  border: 1px solid rgba(243, 238, 230, 0.3);
+  border: 1px solid rgba(243, 238, 230, 0.28);
 }
 
 .empty {
-  font-family: var(--serif);
-  font-style: italic;
-  font-size: 1.35rem;
+  margin: 1.4rem 0;
+  padding: 1.5rem 1.2rem;
+  text-align: center;
+  display: grid;
+  gap: 0.35rem;
+  justify-items: center;
+  border-radius: 1.15rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   color: rgba(243, 238, 230, 0.55);
-  animation: ticket-in 0.5s ease both;
+  animation: none;
+}
+.empty-title {
+  display: block;
+  font-family: var(--display);
+  font-size: 1.28rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: rgba(243, 238, 230, 0.9);
+  font-style: normal;
+}
+.empty-sub {
+  display: block;
+  font-family: var(--sans);
+  font-size: 0.88rem;
+  line-height: 1.4;
+  color: rgba(243, 238, 230, 0.48);
+  font-style: normal;
 }
 
 .history { padding: 0 1.2rem 2rem; }

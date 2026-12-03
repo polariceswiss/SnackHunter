@@ -1184,6 +1184,24 @@
   }
 
   /** Boss desk: mark paid + dispatch to cocina (triggers flash + auto-print there). */
+  var sfxCache = {};
+
+  /** Local desk chimes (assets/sfx) — no CDN. name: "new" | "ready" */
+  function playSfx(name) {
+    var src = name === "ready" ? "assets/sfx/bell-ready.wav" : "assets/sfx/bell-new.wav";
+    try {
+      var audio = sfxCache[src];
+      if (!audio) {
+        audio = new Audio(src);
+        audio.preload = "auto";
+        sfxCache[src] = audio;
+      }
+      audio.currentTime = 0;
+      var play = audio.play();
+      if (play && typeof play.catch === "function") play.catch(function () {});
+    } catch (e) {}
+  }
+
   function dispatchToKitchen(id) {
     return patchOrder(id, {
       paid: true,
@@ -1587,6 +1605,7 @@
     loadOrders: loadOrders,
     refreshMine: refreshMine,
     patchOrder: patchOrder,
+    playSfx: playSfx,
     dispatchToKitchen: dispatchToKitchen,
     closeReadyOrder: closeReadyOrder,
     newId: newId,

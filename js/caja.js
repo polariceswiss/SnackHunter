@@ -247,15 +247,23 @@
       toast("No hay listos para cerrar", "notes");
       return Promise.resolve();
     }
-    var chain = Promise.resolve();
     live.forEach(function (order) {
-      chain = chain.then(function () {
-        return typeof SH.closeReadyOrder === "function"
-          ? SH.closeReadyOrder(order.id, order.service === "carrito" ? "entregada" : "recogida")
-          : SH.patchOrder(order.id, { status: order.service === "carrito" ? "entregada" : "recogida" });
-      });
+      var card = document.querySelector('.ticket[data-order="' + order.id + '"]');
+      if (card) card.classList.add("is-closing");
     });
-    return chain.then(function () {
+    return new Promise(function (resolve) {
+      setTimeout(resolve, 280);
+    }).then(function () {
+      var chain = Promise.resolve();
+      live.forEach(function (order) {
+        chain = chain.then(function () {
+          return typeof SH.closeReadyOrder === "function"
+            ? SH.closeReadyOrder(order.id, order.service === "carrito" ? "entregada" : "recogida")
+            : SH.patchOrder(order.id, { status: order.service === "carrito" ? "entregada" : "recogida" });
+        });
+      });
+      return chain;
+    }).then(function () {
       toast(live.length + (live.length === 1 ? " listo cerrado" : " listos cerrados"), "ok");
       return refresh();
     });
@@ -460,9 +468,12 @@
       seenKitchen[order.id] = sig;
       if (boot || !prev || prev === sig) return;
       var name = (order.guest && order.guest.name) || order.id;
-      if (order.status === "plancha") toast(name + " — cocina preparando", "prep");
-      else if (order.kitchenResult === "notes") toast(name + " — listo CON NOTAS: " + (order.kitchenNote || ""), "notes");
-      else if (order.status === "lista") toast(name + " — finalizado con éxito", "ok");
+      if (order.status === "plancha") toast(name + " · preparando", "prep");
+      else if (order.kitchenResult === "notes") toast(name + " · listo con notas", "notes");
+      else if (order.status === "lista") {
+        if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
+        toast(name + " · listo", "ok");
+      }
     });
   }
 
@@ -493,7 +504,7 @@
           '<p class="dash-total">' + SH.money(order.total) + "</p>" +
         "</article>"
       );
-    }).join("") : '<p class="empty dash-empty">Cola limpia. Cuando cocina mueva un pedido, aparece aquí al instante.</p>';
+    }).join("") : '<p class="empty dash-empty"><span class="empty-title">Panel en calma</span><span class="empty-sub">Preparando y listos aparecen aquí</span></p>';
   }
 
   function startOfDay(d) {
@@ -592,7 +603,7 @@
     if (!box) return;
     var stats = typeof SH.guestVisitStats === "function" ? SH.guestVisitStats(rows) : [];
     if (!stats.length) {
-      box.innerHTML = '<p class="empty">Cuando haya compras reales, verás nombre y cuántas veces volvieron.</p>';
+      box.innerHTML = '<p class="empty"><span class="empty-title">Sin clientes aún</span><span class="empty-sub">Las compras reales llenan este roster</span></p>';
       return;
     }
     box.innerHTML = stats.slice(0, 40).map(function (guest) {
@@ -616,7 +627,7 @@
     });
     box.innerHTML = live.length
       ? live.map(function (order, i) { return orderCard(order, true, i); }).join("")
-      : '<p class="empty">Todavía no entra nadie.</p>';
+      : '<p class="empty"><span class="empty-title">Sin pedidos activos</span><span class="empty-sub">Despacha desde aquí cuando llegue uno</span></p>';
     paintDash(live);
     notifyKitchen(live);
     paintGuests(allOrders);
@@ -790,7 +801,8 @@
         ? SH.dispatchToKitchen(did)
         : SH.patchOrder(did, { paid: true, kitchenSent: true, kitchenSentAt: new Date().toISOString(), status: "nueva" });
       fn.then(function () {
-        toast("Enviado a cocina · impresora si está lista", "prep");
+        if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
+        toast("Despachado a cocina", "prep");
         return refresh();
       });
       return;
@@ -799,13 +811,17 @@
     if (closeBtn) {
       var cid = closeBtn.getAttribute("data-close");
       var how = closeBtn.getAttribute("data-how") || "recogida";
-      var closer = typeof SH.closeReadyOrder === "function"
-        ? SH.closeReadyOrder(cid, how)
-        : SH.patchOrder(cid, { status: how, paid: true });
-      closer.then(function () {
-        toast("Pedido cerrado", "ok");
-        return refresh();
-      });
+      var card = closeBtn.closest(".ticket");
+      if (card) card.classList.add("is-closing");
+      setTimeout(function () {
+        var closer = typeof SH.closeReadyOrder === "function"
+          ? SH.closeReadyOrder(cid, how)
+          : SH.patchOrder(cid, { status: how, paid: true });
+        closer.then(function () {
+          toast("Pedido cerrado", "ok");
+          return refresh();
+        });
+      }, 280);
       return;
     }
     var btn = event.target.closest("button[data-id]");
