@@ -149,6 +149,16 @@ def _notify_book():
             pass
 
 
+def _notify_chat():
+    with STREAM_LOCK:
+        clients = list(STREAM_CLIENTS)
+    for queue in clients:
+        try:
+            queue.put_nowait({"kind": "chat", "rev": 1})
+        except Exception:
+            pass
+
+
 def _vault_key():
     """AES-256 key for guest vault. Never served over HTTP."""
     env = (os.environ.get("SH_VAULT_KEY") or "").strip()
@@ -415,6 +425,7 @@ class Handler(SimpleHTTPRequestHandler):
             rows = self._read_chat()
             rows.append(msg)
             self._write_chat(rows[-200:])
+        _notify_chat()
         self._json(200, msg)
 
     def _print_raw(self):
@@ -562,6 +573,8 @@ class Handler(SimpleHTTPRequestHandler):
                     nxt = q.get(timeout=12)
                     if isinstance(nxt, dict) and nxt.get("kind") == "book":
                         self.wfile.write(("event: book\ndata: {\"rev\": %d}\n\n" % int(nxt.get("rev") or 0)).encode("utf-8"))
+                    elif isinstance(nxt, dict) and nxt.get("kind") == "chat":
+                        self.wfile.write(b"event: chat\ndata: {}\n\n")
                     else:
                         rev = int(nxt.get("rev") if isinstance(nxt, dict) else nxt)
                         self.wfile.write(("event: orders\ndata: {\"rev\": %d}\n\n" % rev).encode("utf-8"))

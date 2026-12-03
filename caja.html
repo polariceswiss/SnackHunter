@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=16">
+  <link rel="stylesheet" href="css/caja.css?v=17">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -43,146 +43,196 @@
       </div>
       <span id="live-dot" class="live-dot" title="Tiempo real">Live</span>
       <span id="link-chip" class="link-chip" title="Puente caja ↔ cocina"><span class="link-dot" aria-hidden="true"></span><span id="link-label">Puente…</span></span>
-      <a id="open-cocina" class="ghost-btn" href="cocina.html" target="_blank" rel="noopener">Abrir Kitchen Crew</a>
-      <button id="chat-toggle" class="ghost-btn" type="button">Chat</button>
-      <button id="out" class="ghost-btn" type="button">Cerrar</button>
+      <a id="open-cocina" class="ghost-btn" href="cocina.html" target="_blank" rel="noopener">Kitchen Crew</a>
+      <button id="out" class="ghost-btn" type="button">Salir</button>
     </header>
+
+    <nav class="desk-tabs" id="desk-tabs" role="tablist" aria-label="Secciones de caja">
+      <button type="button" class="desk-tab is-on" role="tab" aria-selected="true" data-tab="pedidos">Pedidos</button>
+      <button type="button" class="desk-tab" role="tab" aria-selected="false" data-tab="historial">Historial</button>
+      <button type="button" class="desk-tab" role="tab" aria-selected="false" data-tab="carta">Carta</button>
+      <button type="button" class="desk-tab" role="tab" aria-selected="false" data-tab="casa">Casa</button>
+    </nav>
+
     <div id="toasts" class="toasts" aria-live="polite"></div>
 
     <div class="desk-layout">
       <div class="desk-main">
-        <section class="dash" id="dash">
-          <div class="dash-head">
-            <p class="kicker">Panel</p>
-            <h2>Cola en vivo.</h2>
-          </div>
-          <div class="dash-stats">
-            <article class="stat"><b id="stat-queue">0</b><span>En cola</span></article>
-            <article class="stat"><b id="stat-prep">0</b><span>Preparando</span></article>
-            <article class="stat"><b id="stat-ready">0</b><span>Listos</span></article>
-            <article class="stat"><b id="stat-notes">0</b><span>Con notas</span></article>
-          </div>
-          <div id="dash-queue" class="dash-queue"></div>
-          <div class="sim-panel">
-            <p class="kicker">Simulaciones</p>
-            <p class="sim-lede">Envía ventas de prueba a cocina para ver flash, cola y animaciones. Márcalas y bórralas cuando termines.</p>
-            <div class="sim-actions">
-              <button type="button" id="sim-flash">Pedido nuevo (flash)</button>
-              <button type="button" id="sim-extras">Con extras / notas</button>
-              <button type="button" id="sim-burst">Ráfaga ×3</button>
-              <button type="button" id="sim-clear" class="ghost">Borrar pruebas</button>
+        <section class="tab-panel is-on" id="tab-pedidos" role="tabpanel" data-panel="pedidos">
+          <div id="ready-banner" class="ready-banner" hidden>
+            <div>
+              <p class="kicker">Cocina avisa</p>
+              <h2 id="ready-banner-title">Pedido listo</h2>
+              <p id="ready-banner-lede" class="board-lede">Cierra aquí para liberar la fila de cocina.</p>
             </div>
-            <p id="sim-note" class="sim-note"></p>
+            <button type="button" id="close-ready" class="boss-close-all">Cerrar listos</button>
           </div>
-        </section>
-        <section class="board">
-          <div>
+
+          <section class="dash" id="dash">
+            <div class="dash-head">
+              <p class="kicker">Panel</p>
+              <h2>Cola en vivo.</h2>
+            </div>
+            <div class="dash-stats">
+              <article class="stat"><b id="stat-queue">0</b><span>Por despachar</span></article>
+              <article class="stat"><b id="stat-prep">0</b><span>En cocina</span></article>
+              <article class="stat is-ready-stat"><b id="stat-ready">0</b><span>Listos</span></article>
+              <article class="stat"><b id="stat-notes">0</b><span>Con notas</span></article>
+            </div>
+          </section>
+
+          <section class="board">
             <div class="board-head">
               <div>
                 <p class="kicker">Pedidos vivos</p>
                 <h2>Control de la casa.</h2>
               </div>
-              <button type="button" id="close-ready" class="ghost-btn close-ready-btn">Cerrar listos</button>
             </div>
-            <p class="board-lede">Despacho · seguimiento · cierre. Los listos salen con un toque.</p>
-            <div id="orders"></div>
-          </div>
-          <div class="map-wrap" id="caja-map"></div>
+            <p class="board-lede">Despacho → cocina imprime → listo → cierras tú. Una columna, sin scroll lateral.</p>
+            <div id="orders" class="orders-stack"></div>
+            <div class="map-wrap" id="caja-map"></div>
+          </section>
+
+          <section class="recent-closed" id="recent-closed">
+            <div class="dash-head">
+              <p class="kicker">Descuido</p>
+              <h2>Cerrados recientes.</h2>
+              <p class="board-lede">Toca uno para reactivarlo si se cerró sin querer.</p>
+            </div>
+            <div id="recent-closed-list" class="recent-closed-list"></div>
+          </section>
+
+          <section class="sim-panel">
+            <p class="kicker">Simulaciones</p>
+            <p class="sim-lede">Ventas de prueba a cocina (flash + ticket). Bórralas cuando termines.</p>
+            <div class="sim-actions">
+              <button type="button" id="sim-flash">Pedido nuevo</button>
+              <button type="button" id="sim-extras">Con extras</button>
+              <button type="button" id="sim-burst">Ráfaga ×3</button>
+              <button type="button" id="sim-clear" class="ghost">Borrar pruebas</button>
+            </div>
+            <p id="sim-note" class="sim-note"></p>
+          </section>
         </section>
-        <section class="recent-closed" id="recent-closed">
-          <div class="dash-head">
-            <p class="kicker">Descuido</p>
-            <h2>Cerrados recientes.</h2>
-            <p class="board-lede">Toca uno para reactivarlo si se cerró sin querer.</p>
-          </div>
-          <div id="recent-closed-list" class="recent-closed-list"></div>
+
+        <section class="tab-panel" id="tab-historial" role="tabpanel" data-panel="historial" hidden>
+          <section class="sales-cal" id="sales-cal">
+            <div class="dash-head">
+              <p class="kicker">Ventas</p>
+              <h2>Calendario.</h2>
+            </div>
+            <div class="cal-toolbar">
+              <button type="button" id="cal-prev" class="ghost-btn" aria-label="Mes anterior">‹</button>
+              <h3 id="cal-label">—</h3>
+              <button type="button" id="cal-next" class="ghost-btn" aria-label="Mes siguiente">›</button>
+            </div>
+            <div id="cal-grid" class="cal-grid" role="grid" aria-label="Calendario de ventas"></div>
+            <p id="cal-day-sum" class="cal-day-sum"></p>
+          </section>
+
+          <section class="guests" id="guests">
+            <div class="dash-head">
+              <p class="kicker">Clientes</p>
+              <h2>Quién vuelve.</h2>
+            </div>
+            <div id="guest-roster" class="guest-roster"></div>
+          </section>
+
+          <section class="history ledger">
+            <div class="ledger-head">
+              <p class="kicker">Historial</p>
+              <h2>Compras realizadas.</h2>
+              <div id="ledger-tabs" class="ledger-tabs" role="tablist" aria-label="Periodo"></div>
+            </div>
+            <div class="ledger-table-wrap">
+              <table class="ledger-table" id="ledger-table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Pedido</th>
+                    <th>Cliente</th>
+                    <th>Detalle</th>
+                    <th>Estado</th>
+                    <th class="num">Monto</th>
+                  </tr>
+                </thead>
+                <tbody id="ledger-body"></tbody>
+                <tfoot>
+                  <tr>
+                    <td colspan="5" id="ledger-foot-label">Total del periodo</td>
+                    <td class="num" id="ledger-total">$0.00</td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+            <div id="history" class="history-cards" hidden></div>
+          </section>
         </section>
-        <section class="guests" id="guests">
-          <div class="dash-head">
-            <p class="kicker">Clientes</p>
-            <h2>Quién vuelve.</h2>
-          </div>
-          <div id="guest-roster" class="guest-roster"></div>
+
+        <section class="tab-panel" id="tab-carta" role="tabpanel" data-panel="carta" hidden>
+          <section class="book book-solo">
+            <div>
+              <p class="kicker">El libro</p>
+              <h2>Precios de salida.</h2>
+              <p class="note">Lo que guardes aquí es lo que ve quien pide.</p>
+              <div id="prices"></div>
+              <button id="save-prices" type="button">Guardar la carta</button>
+              <p id="carta-note" class="note"></p>
+            </div>
+          </section>
         </section>
-        <section class="history ledger">
-          <div class="ledger-head">
-            <p class="kicker">Historial</p>
-            <h2>Compras realizadas.</h2>
-            <div id="ledger-tabs" class="ledger-tabs" role="tablist" aria-label="Periodo"></div>
-          </div>
-          <div class="ledger-table-wrap">
-            <table class="ledger-table" id="ledger-table">
-              <thead>
-                <tr>
-                  <th>Fecha</th>
-                  <th>Pedido</th>
-                  <th>Cliente</th>
-                  <th>Detalle</th>
-                  <th>Estado</th>
-                  <th class="num">Monto</th>
-                </tr>
-              </thead>
-              <tbody id="ledger-body"></tbody>
-              <tfoot>
-                <tr>
-                  <td colspan="5" id="ledger-foot-label">Total del periodo</td>
-                  <td class="num" id="ledger-total">$0.00</td>
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-          <div id="history" class="history-cards" hidden></div>
-        </section>
-        <section class="book">
-          <div>
-            <p class="kicker">El libro</p>
-            <h2>Precios de salida.</h2>
-            <p class="note">Lo que guardes aquí es lo que ve quien pide.</p>
-            <div id="prices"></div>
-            <button id="save-prices" type="button">Guardar la carta</button>
-          </div>
-          <form id="house-form">
-            <p class="kicker">La casa</p>
-            <label class="check"><input id="delivery" type="checkbox"> El carrito sale hoy</label>
-            <label>Cargo del carrito, dólares <input id="fee" inputmode="decimal"></label>
-            <label>Tax, por ciento <input id="tax" inputmode="decimal"></label>
-            <label>Zelle <input id="zelle" placeholder="Vacío hasta que lo pongas"></label>
-            <label>Google Client ID (login pedidos)
-              <input id="google-client" placeholder="xxx.apps.googleusercontent.com" autocomplete="off">
-            </label>
-            <label>Clave de la casa (caja + cocina)
-              <span class="pin-wrap">
-                <input id="new-pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
-                <button id="new-pin-eye" class="pin-eye" type="button" aria-label="Mostrar clave">👁</button>
-              </span>
-            </label>
-            <p class="note pin-security">Misma clave para The Big Boss y Kitchen Crew. Nivel de seguridad: solo personal; cámbiala si alguien sale del equipo. <a href="politicas.html" target="_blank" rel="noopener">Políticas</a>.</p>
-            <button type="submit">Guardar la casa</button>
-            <p id="house-note" class="note"></p>
-          </form>
+
+        <section class="tab-panel" id="tab-casa" role="tabpanel" data-panel="casa" hidden>
+          <section class="book book-solo">
+            <form id="house-form">
+              <p class="kicker">La casa</p>
+              <h2>Ajustes.</h2>
+              <label class="check"><input id="delivery" type="checkbox"> El carrito sale hoy</label>
+              <label>Cargo del carrito, dólares <input id="fee" inputmode="decimal"></label>
+              <label>Tax, por ciento <input id="tax" inputmode="decimal"></label>
+              <label>Zelle <input id="zelle" placeholder="Vacío hasta que lo pongas"></label>
+              <label>Google Client ID (login pedidos)
+                <input id="google-client" placeholder="xxx.apps.googleusercontent.com" autocomplete="off">
+              </label>
+              <label>Clave de la casa (caja + cocina)
+                <span class="pin-wrap">
+                  <input id="new-pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+                  <button id="new-pin-eye" class="pin-eye" type="button" aria-label="Mostrar clave">👁</button>
+                </span>
+              </label>
+              <p class="note pin-security">Misma clave para The Big Boss y Kitchen Crew. Cámbiala si alguien sale del equipo. <a href="politicas.html" target="_blank" rel="noopener">Políticas</a>.</p>
+              <button type="submit">Guardar la casa</button>
+              <p id="house-note" class="note"></p>
+            </form>
+          </section>
         </section>
       </div>
-
-      <aside id="chat" class="chat-panel" hidden>
-        <header class="chat-head">
-          <div>
-            <p class="kicker">Línea interna</p>
-            <h2>The Big Boss</h2>
-          </div>
-          <button id="chat-close" class="ghost-btn" type="button">Cerrar</button>
-        </header>
-        <div id="chat-log" class="chat-log"></div>
-        <form id="chat-form" class="chat-form">
-          <input id="chat-text" maxlength="500" placeholder="Mensaje a Kitchen Crew" autocomplete="off">
-          <button type="submit">Enviar</button>
-        </form>
-      </aside>
     </div>
   </div>
 
+  <button type="button" id="chat-fab" class="chat-fab" aria-label="Chat Snack" hidden>
+    <img src="assets/logo-circle.png" alt="" width="44" height="44">
+    <span id="chat-badge" class="chat-badge" hidden>0</span>
+  </button>
+
+  <aside id="chat" class="chat-drawer" hidden>
+    <header class="chat-head">
+      <div>
+        <p class="kicker">Línea interna</p>
+        <h2>Snack</h2>
+      </div>
+      <button id="chat-close" class="ghost-btn" type="button">Cerrar</button>
+    </header>
+    <div id="chat-log" class="chat-log"></div>
+    <form id="chat-form" class="chat-form">
+      <input id="chat-text" maxlength="500" placeholder="Mensaje a Kitchen Crew" autocomplete="off">
+      <button type="submit">Enviar</button>
+    </form>
+  </aside>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=40"></script>
-  <script src="js/caja.js?v=22"></script>
+  <script src="js/house.js?v=41"></script>
+  <script src="js/caja.js?v=23"></script>
 </body>
 </html>

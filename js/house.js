@@ -626,6 +626,7 @@
         es = new EventSource("/api/stream?pin=" + encodeURIComponent(pin));
         es.addEventListener("orders", function () { fire("sse"); });
         es.addEventListener("book", function () { fire("book"); });
+        es.addEventListener("chat", function () { fire("chat"); });
         es.addEventListener("ping", function () {
           setLink({ mode: "sse", sse: true, ok: true });
           fire("ping");
@@ -642,7 +643,12 @@
       }
     }
 
-    onHouseChange(function () { fire("bus"); });
+    onHouseChange(function (ev) {
+      var key = ev && ev.detail && ev.detail.key;
+      if (key === "sh.chat") fire("chat");
+      else fire("bus");
+    });
+    document.addEventListener("sh:chat", function () { fire("chat"); });
     document.addEventListener("visibilitychange", function () {
       schedule();
       if (!document.hidden) fire("focus");
@@ -1208,6 +1214,91 @@
     } catch (e) {}
   }
 
+  /** Desk chat — server when up, else localStorage + BroadcastChannel. */
+  function localChat() {
+    try {
+      var rows = JSON.parse(localStorage.getItem("sh.chat") || "[]");
+      return Array.isArray(rows) ? rows : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function writeLocalChat(rows) {
+    try {
+      localStorage.setItem("sh.chat", JSON.stringify((rows || []).slice(-200)));
+    } catch (e) {}
+    try {
+      if (!window.__shBus) window.__shBus = new BroadcastChannel("snack-hunter-house");
+      window.__shBus.postMessage({ key: "sh.chat", at: Date.now() });
+    } catch (e) {}
+    try {
+      document.dispatchEvent(new CustomEvent("sh:chat", { detail: { at: Date.now() } }));
+    } catch (e) {}
+  }
+
+  function mergeChat(serverRows, localRows) {
+    var byId = {};
+    (localRows || []).concat(serverRows || []).forEach(function (row) {
+      if (!row || !row.id) return;
+      byId[row.id] = row;
+    });
+    return Object.keys(byId).map(function (id) { return byId[id]; }).sort(function (a, b) {
+      return String(a.created || "").localeCompare(String(b.created || ""));
+    }).slice(-200);
+  }
+
+  function loadChat() {
+    var local = localChat();
+    return fetch("/api/chat", {
+      headers: { "X-House-Pin": String(staffPin()) }
+    }).then(function (res) {
+      if (!res.ok) throw new Error("no");
+      return res.json();
+    }).then(function (rows) {
+      var merged = mergeChat(Array.isArray(rows) ? rows : [], local);
+      writeLocalChat(merged);
+      return merged;
+    }).catch(function () {
+      return local;
+    });
+  }
+
+  function postChat(payload) {
+    var role = payload && payload.role === "crew" ? "crew" : "boss";
+    var text = String((payload && payload.text) || "").trim().slice(0, 500);
+    if (!text) return Promise.resolve(null);
+    var msg = {
+      id: "msg-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      role: role,
+      name: String((payload && payload.name) || (role === "boss" ? "The Big Boss" : "Kitchen Crew")).slice(0, 40),
+      text: text,
+      created: new Date().toISOString()
+    };
+    var local = localChat().concat([msg]);
+    writeLocalChat(local);
+    return fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-House-Pin": String(staffPin())
+      },
+      body: JSON.stringify(msg)
+    }).then(function (res) {
+      if (!res.ok) return msg;
+      return res.json().then(function (saved) {
+        if (saved && saved.id) {
+          var rows = localChat().map(function (row) {
+            return row.id === msg.id ? Object.assign({}, row, saved) : row;
+          });
+          writeLocalChat(rows);
+          return saved;
+        }
+        return msg;
+      });
+    }).catch(function () { return msg; });
+  }
+
   function dispatchToKitchen(id) {
     return patchOrder(id, {
       paid: true,
@@ -1684,6 +1775,9 @@
     refreshMine: refreshMine,
     patchOrder: patchOrder,
     playSfx: playSfx,
+    loadChat: loadChat,
+    postChat: postChat,
+    localChat: localChat,
     dispatchToKitchen: dispatchToKitchen,
     closeReadyOrder: closeReadyOrder,
     reopenOrder: reopenOrder,

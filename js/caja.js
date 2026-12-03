@@ -20,6 +20,9 @@
     }
     fillHouse();
     fillPrices();
+    var fab = document.getElementById("chat-fab");
+    if (fab) fab.hidden = false;
+    switchTab("pedidos");
     refresh();
     refreshChat();
     armRealtime();
@@ -43,6 +46,7 @@
   }
 
   var chatSeen = 0;
+  var chatUnread = 0;
   var ROLE = "boss";
   var expanded = {};
   var allOrders = [];
@@ -50,6 +54,10 @@
   var seenKitchen = {};
   var stopRealtime = null;
   var realtimeHandle = null;
+  var activeTab = "pedidos";
+  var calCursor = new Date();
+  var calSelected = "";
+  calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth(), 1);
 
   function escapeHtml(value) {
     return String(value || "")
@@ -103,41 +111,106 @@
     return { "X-House-Pin": pin, "Content-Type": "application/json" };
   }
 
+  function chatOpen() {
+    var panel = document.getElementById("chat");
+    return !!(panel && !panel.hidden);
+  }
+
+  function setChatOpen(open) {
+    var panel = document.getElementById("chat");
+    var fab = document.getElementById("chat-fab");
+    if (panel) panel.hidden = !open;
+    if (fab) fab.classList.toggle("is-open", !!open);
+    if (open) {
+      chatUnread = 0;
+      paintChatBadge();
+      refreshChat();
+      setTimeout(function () {
+        var input = document.getElementById("chat-text");
+        if (input) input.focus();
+      }, 40);
+    }
+  }
+
+  function paintChatBadge() {
+    var badge = document.getElementById("chat-badge");
+    var fab = document.getElementById("chat-fab");
+    if (!badge || !fab) return;
+    if (chatUnread > 0 && !chatOpen()) {
+      badge.hidden = false;
+      badge.textContent = chatUnread > 9 ? "9+" : String(chatUnread);
+      fab.classList.add("is-ping");
+    } else {
+      badge.hidden = true;
+      fab.classList.remove("is-ping");
+    }
+  }
+
   function refreshChat() {
-    return fetch("/api/chat", { headers: pinHeaders() }).then(function (res) {
-      if (!res.ok) return null;
-      return res.json();
-    }).then(function (data) {
-      if (!data) return;
+    var loader = typeof SH.loadChat === "function"
+      ? SH.loadChat()
+      : fetch("/api/chat", { headers: pinHeaders() }).then(function (res) {
+        if (!res.ok) throw new Error("no");
+        return res.json();
+      }).catch(function () { return []; });
+    return loader.then(function (data) {
       paintChat(Array.isArray(data) ? data : []);
-    }).catch(function () {});
+    });
   }
 
   function paintChat(msgs) {
     var log = document.getElementById("chat-log");
     if (!log) return;
+    msgs = msgs || [];
     if (msgs.length > chatSeen && chatSeen > 0) {
       var last = msgs[msgs.length - 1];
       if (last && last.role === "crew") {
-        var panel = document.getElementById("chat");
-        if (panel) panel.hidden = false;
+        if (chatOpen()) {
+          /* already reading */
+        } else {
+          chatUnread += Math.max(1, msgs.length - chatSeen);
+          paintChatBadge();
+          toast("Kitchen Crew · mensaje nuevo", "prep");
+        }
       }
     }
     chatSeen = msgs.length;
     log.innerHTML = msgs.map(function (m) {
-      return '<div class="chat-bubble is-' + (m.role || "") + '"><b>' +
-        (m.name || (m.role === "boss" ? "The Big Boss" : "Kitchen Crew")) +
-        "</b><p>" + String(m.text || "").replace(/</g, "&lt;") + "</p></div>";
+      return '<div class="chat-bubble is-' + escapeHtml(m.role || "") + '"><b>' +
+        escapeHtml(m.name || (m.role === "boss" ? "The Big Boss" : "Kitchen Crew")) +
+        "</b><p>" + escapeHtml(m.text || "") + "</p></div>";
     }).join("");
     log.scrollTop = log.scrollHeight;
   }
 
   function sendChat(text) {
-    return fetch("/api/chat", {
-      method: "POST",
-      headers: pinHeaders(),
-      body: JSON.stringify({ role: ROLE, text: text, name: "The Big Boss" })
-    }).then(function () { return refreshChat(); }).catch(function () {});
+    var sender = typeof SH.postChat === "function"
+      ? SH.postChat({ role: ROLE, text: text, name: "The Big Boss" })
+      : fetch("/api/chat", {
+        method: "POST",
+        headers: pinHeaders(),
+        body: JSON.stringify({ role: ROLE, text: text, name: "The Big Boss" })
+      });
+    return sender.then(function () { return refreshChat(); });
+  }
+
+  function switchTab(name) {
+    activeTab = name || "pedidos";
+    document.querySelectorAll(".desk-tab").forEach(function (btn) {
+      var on = btn.getAttribute("data-tab") === activeTab;
+      btn.classList.toggle("is-on", on);
+      btn.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    document.querySelectorAll(".tab-panel").forEach(function (panel) {
+      var on = panel.getAttribute("data-panel") === activeTab;
+      panel.hidden = !on;
+      panel.classList.toggle("is-on", on);
+    });
+    if (activeTab === "pedidos") {
+      setTimeout(mountMap, 60);
+      setTimeout(mountMap, 320);
+    }
+    if (activeTab === "historial") paintCalendar();
   }
 
   function fillPrices() {
@@ -389,68 +462,66 @@
     var open = !!expanded[order.id];
     var guest = order.guest || {};
     var title = dishTitle(order);
-    var delay = Math.min(index || 0, 8) * 55;
+    var delay = Math.min(index || 0, 8) * 45;
     var prepBit = window.SH && typeof SH.prepLabel === "function" ? SH.prepLabel(order) : "";
     var kitchen = "";
     if (order.kitchenNote) {
       kitchen = '<p class="ticket-kitchen is-notes">Cocina: ' + escapeHtml(order.kitchenNote) +
         (prepBit ? " · " + escapeHtml(prepBit) : "") + "</p>";
     } else if (order.status === "lista" || order.kitchenResult === "ok") {
-      kitchen = '<p class="ticket-kitchen is-ok">Cocina: LISTO' +
+      kitchen = '<p class="ticket-kitchen is-ok">LISTO PARA CERRAR' +
         (prepBit ? " · prep " + escapeHtml(prepBit) : "") + "</p>";
     } else if (order.status === "plancha" || order.kitchenResult === "prep") {
-      kitchen = '<p class="ticket-kitchen is-prep">Cocina: PREPARANDO' +
+      kitchen = '<p class="ticket-kitchen is-prep">PREPARANDO' +
         (prepBit ? " · " + escapeHtml(prepBit) : "") + "</p>";
-    } else if (prepBit && order.kitchenSent) {
+    } else if (!order.kitchenSent) {
+      kitchen = '<p class="ticket-kitchen is-wait">En caja · aún no va a cocina</p>';
+    } else if (prepBit) {
       kitchen = '<p class="ticket-kitchen is-prep">En cocina · ' + escapeHtml(prepBit) + "</p>";
     }
     var stamp = "";
     try {
       var created = new Date(order.created);
       if (!isNaN(created.getTime())) {
-        stamp = created.toLocaleString("es", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" });
-      }
-      if (order.updatedAt) {
-        var upd = new Date(order.updatedAt);
-        if (!isNaN(upd.getTime())) stamp += " · upd " + upd.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", second: "2-digit" });
+        stamp = created.toLocaleString("es", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
       }
     } catch (e) {}
+    var primary = actions ? statusButtons(order) : "";
     return (
       '<article class="ticket' + (open ? " is-open" : "") + (order.paid ? " is-paid" : "") +
         (order.status === "plancha" ? " is-prep" : "") +
         (order.status === "lista" ? " is-ready" : "") +
+        (!order.kitchenSent && order.status === "nueva" ? " is-hold" : "") +
         (order.test ? " is-test" : "") +
         (order.kitchenResult === "notes" ? " has-notes" : "") +
         '" data-order="' + escapeHtml(order.id) + '" style="--delay:' + delay + 'ms">' +
-        '<button type="button" class="ticket-hit" data-expand="' + escapeHtml(order.id) + '" aria-expanded="' + (open ? "true" : "false") + '">' +
-          '<div class="ticket-rail">' +
-            '<span class="ticket-id">' + escapeHtml(order.id) + "</span>" +
-            (order.test ? '<span class="badge badge-test">Prueba</span>' : "") +
-            '<span class="badge status-' + escapeHtml(order.status || "") + '">' + escapeHtml(statusLabel(order)) + "</span>" +
-            (order.paid ? '<span class="badge badge-paid">Pagado</span>' : '<span class="badge badge-wait">Por cobrar</span>') +
-            (order.kitchenSent ? '<span class="badge badge-sent">Cocina</span>' : "") +
-            (order.kitchenResult === "notes" ? '<span class="badge badge-notes">Notas</span>' : "") +
-          "</div>" +
-          '<p class="ticket-guest-name">' + escapeHtml(guest.name || "Sin nombre") + "</p>" +
-          '<h3 class="ticket-dish">' + escapeHtml(title) + "</h3>" +
-          '<p class="ticket-meta">' +
-            (guest.phone ? escapeHtml(guest.phone) + " · " : "") +
-            (stamp ? escapeHtml(stamp) : escapeHtml(when(order))) +
-            (order.kitchenSent ? " · cocina" : "") +
-            (order.purchaseId ? " · <code>" + escapeHtml(order.purchaseId) + "</code>" : "") +
-          "</p>" +
-          (order.allergy
-            ? '<p class="allergy-banner" role="status">ALÉRGICO A: ' + escapeHtml(order.allergy) + "</p>"
-            : "") +
-          kitchen +
-          '<p class="ticket-sum">' +
-            escapeHtml(whereLine(order)) + " · <b>" + SH.money(order.total) + "</b> · " + escapeHtml(order.pay || "") +
-          "</p>" +
-          '<span class="ticket-chevron" aria-hidden="true"></span>' +
-        "</button>" +
+        '<div class="ticket-face">' +
+          '<button type="button" class="ticket-hit" data-expand="' + escapeHtml(order.id) + '" aria-expanded="' + (open ? "true" : "false") + '">' +
+            '<div class="ticket-rail">' +
+              '<span class="ticket-id">' + escapeHtml(order.id) + "</span>" +
+              (order.test ? '<span class="badge badge-test">Prueba</span>' : "") +
+              '<span class="badge status-' + escapeHtml(order.status || "") + '">' + escapeHtml(statusLabel(order)) + "</span>" +
+              (order.paid ? '<span class="badge badge-paid">Pagado</span>' : '<span class="badge badge-wait">Por cobrar</span>') +
+              (order.kitchenSent ? '<span class="badge badge-sent">Cocina</span>' : '<span class="badge badge-hold">Caja</span>') +
+            "</div>" +
+            '<p class="ticket-guest-name">' + escapeHtml(guest.name || "Sin nombre") + "</p>" +
+            '<h3 class="ticket-dish">' + escapeHtml(title) + "</h3>" +
+            '<p class="ticket-meta">' +
+              (guest.phone ? escapeHtml(guest.phone) + " · " : "") +
+              (stamp ? escapeHtml(stamp) : escapeHtml(when(order))) +
+              " · <b>" + SH.money(order.total) + "</b>" +
+            "</p>" +
+            (order.allergy
+              ? '<p class="allergy-banner" role="status">ALÉRGICO A: ' + escapeHtml(order.allergy) + "</p>"
+              : "") +
+            kitchen +
+            '<span class="ticket-chevron" aria-hidden="true"></span>' +
+          "</button>" +
+          (primary ? '<div class="actions actions-primary">' + primary + "</div>" : "") +
+        "</div>" +
         '<div class="ticket-body"' + (open ? "" : " hidden") + ">" +
           '<ol class="dish-list">' + itemsExpandedHtml(order) + "</ol>" +
-          (actions ? '<div class="actions">' + statusButtons(order) + "</div>" : "") +
+          '<p class="ticket-sum">' + escapeHtml(whereLine(order)) + " · " + escapeHtml(order.pay || "") + "</p>" +
         "</div>" +
       "</article>"
     );
@@ -479,44 +550,83 @@
       if (boot || !prev || prev === sig) return;
       var name = (order.guest && order.guest.name) || order.id;
       if (order.status === "plancha") toast(name + " · preparando", "prep");
-      else if (order.kitchenResult === "notes") toast(name + " · listo con notas", "notes");
-      else if (order.status === "lista") {
+      else if (order.kitchenResult === "notes") {
         if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
-        toast(name + " · listo", "ok");
+        toast(name + " · LISTO con notas — cierra el pedido", "notes");
+        switchTab("pedidos");
+      } else if (order.status === "lista") {
+        if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
+        toast(name + " · LISTO — cierra para liberar cocina", "ok");
+        switchTab("pedidos");
       }
     });
   }
 
+  function paintReadyBanner(live) {
+    var banner = document.getElementById("ready-banner");
+    var title = document.getElementById("ready-banner-title");
+    var lede = document.getElementById("ready-banner-lede");
+    if (!banner) return;
+    var ready = (live || []).filter(function (o) { return o && o.status === "lista"; });
+    banner.hidden = !ready.length;
+    banner.classList.toggle("is-pulse", !!ready.length);
+    if (!ready.length) return;
+    var names = ready.slice(0, 3).map(function (o) {
+      return (o.guest && o.guest.name) || o.id;
+    }).join(", ");
+    if (title) {
+      title.textContent = ready.length === 1
+        ? "1 pedido listo"
+        : ready.length + " pedidos listos";
+    }
+    if (lede) {
+      lede.textContent = names + " — cierra aquí para quitarlos de la fila de cocina.";
+    }
+  }
+
   function paintDash(live) {
-    var queue = live.filter(function (o) { return o.status === "nueva" && o.paid; });
-    var prep = live.filter(function (o) { return o.status === "plancha"; });
+    var hold = live.filter(function (o) { return !o.kitchenSent && o.status !== "lista"; });
+    var prep = live.filter(function (o) {
+      return o.kitchenSent && (o.status === "nueva" || o.status === "plancha");
+    });
     var ready = live.filter(function (o) { return o.status === "lista"; });
     var notes = live.filter(function (o) { return o.kitchenResult === "notes"; });
     var q = document.getElementById("stat-queue");
     var p = document.getElementById("stat-prep");
     var r = document.getElementById("stat-ready");
     var n = document.getElementById("stat-notes");
-    if (q) q.textContent = String(queue.length);
+    if (q) q.textContent = String(hold.length);
     if (p) p.textContent = String(prep.length);
     if (r) r.textContent = String(ready.length);
     if (n) n.textContent = String(notes.length);
-    var box = document.getElementById("dash-queue");
+    paintReadyBanner(live);
+  }
+
+  function paintOrders(live) {
+    var box = document.getElementById("orders");
     if (!box) return;
-    var lane = queue.concat(prep).concat(ready);
-    box.innerHTML = lane.length ? lane.map(function (order) {
-      var tone = order.status === "lista" ? "ready" : order.status === "plancha" ? "prep" : "queue";
+    if (!live.length) {
+      box.innerHTML = '<p class="empty"><span class="empty-title">Sin pedidos activos</span><span class="empty-sub">Cuando entre uno, despáchalo a cocina desde aquí</span></p>';
+      return;
+    }
+    var hold = live.filter(function (o) { return !o.kitchenSent && o.status !== "lista"; });
+    var cooking = live.filter(function (o) {
+      return o.kitchenSent && o.status !== "lista";
+    });
+    var ready = live.filter(function (o) { return o.status === "lista"; });
+    function lane(title, rows, tone) {
+      if (!rows.length) return "";
       return (
-        '<article class="dash-card is-' + tone + '">' +
-          '<p class="dash-id">' + escapeHtml(order.id) + "</p>" +
-          '<h3>' + escapeHtml(dishTitle(order)) + "</h3>" +
-          '<p>' + escapeHtml((order.guest && order.guest.name) || "—") + " · " + escapeHtml(statusLabel(order)) +
-            ((window.SH && typeof SH.prepLabel === "function" && SH.prepLabel(order))
-              ? " · " + escapeHtml(SH.prepLabel(order)) : "") + "</p>" +
-          (order.kitchenNote ? '<p class="dash-note">' + escapeHtml(order.kitchenNote) + "</p>" : "") +
-          '<p class="dash-total">' + SH.money(order.total) + "</p>" +
-        "</article>"
+        '<div class="order-lane is-' + tone + '">' +
+          '<div class="order-lane-head"><h3>' + escapeHtml(title) + "</h3><span>" + rows.length + "</span></div>" +
+          rows.map(function (order, i) { return orderCard(order, true, i); }).join("") +
+        "</div>"
       );
-    }).join("") : '<p class="empty dash-empty"><span class="empty-title">Panel en calma</span><span class="empty-sub">Preparando y listos aparecen aquí</span></p>';
+    }
+    box.innerHTML =
+      lane("Listos — cierra para liberar cocina", ready, "ready") +
+      lane("Por despachar", hold, "hold") +
+      lane("En cocina", cooking, "prep");
   }
 
   function startOfDay(d) {
@@ -559,19 +669,19 @@
   }
 
   function inLedgerRange(order) {
-    var created = new Date(order.created).getTime();
-    if (isNaN(created)) return false;
+    var stamp = new Date(order.closedAt || order.created).getTime();
+    if (isNaN(stamp)) return false;
+    if (calSelected) return dayKey(new Date(stamp)) === calSelected;
     var now = new Date();
     var today = startOfDay(now);
-    if (ledgerRange === "day") return created >= today;
-    if (ledgerRange === "7d") return created >= today - 6 * 86400000;
-    if (ledgerRange === "14d") return created >= today - 13 * 86400000;
-    if (ledgerRange === "30d") return created >= today - 29 * 86400000;
-    if (ledgerRange === "workyear") return created >= workYearStart(now);
+    if (ledgerRange === "day") return stamp >= today;
+    if (ledgerRange === "7d") return stamp >= today - 6 * 86400000;
+    if (ledgerRange === "14d") return stamp >= today - 13 * 86400000;
+    if (ledgerRange === "30d") return stamp >= today - 29 * 86400000;
+    if (ledgerRange === "workyear") return stamp >= workYearStart(now);
     if (ledgerRange.indexOf("y:") === 0) {
       var y = Number(ledgerRange.slice(2));
-      var d = new Date(created);
-      return d.getFullYear() === y;
+      return new Date(stamp).getFullYear() === y;
     }
     return true;
   }
@@ -679,20 +789,89 @@
     }).join("");
   }
 
+  function dayKey(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  function salesByDay() {
+    var map = {};
+    (allOrders || []).forEach(function (order) {
+      if (!order || order.status === "cancelada") return;
+      if (!(order.paid || order.status === "entregada" || order.status === "recogida" || order.status === "lista" || order.status === "plancha" || order.status === "nueva")) return;
+      var d = new Date(order.closedAt || order.created);
+      if (isNaN(d.getTime())) return;
+      var key = dayKey(d);
+      if (!map[key]) map[key] = { count: 0, cents: 0 };
+      map[key].count += 1;
+      if (order.status !== "cancelada") map[key].cents += Number(order.total) || 0;
+    });
+    return map;
+  }
+
+  function paintCalendar() {
+    var grid = document.getElementById("cal-grid");
+    var label = document.getElementById("cal-label");
+    var sum = document.getElementById("cal-day-sum");
+    if (!grid || !label) return;
+    var y = calCursor.getFullYear();
+    var m = calCursor.getMonth();
+    label.textContent = calCursor.toLocaleDateString("es", { month: "long", year: "numeric" });
+    var first = new Date(y, m, 1);
+    var startPad = (first.getDay() + 6) % 7; // Monday-first
+    var daysInMonth = new Date(y, m + 1, 0).getDate();
+    var sales = salesByDay();
+    var todayKey = dayKey(new Date());
+    var heads = ["L", "M", "X", "J", "V", "S", "D"].map(function (d) {
+      return '<span class="cal-dow">' + d + "</span>";
+    }).join("");
+    var cells = "";
+    for (var i = 0; i < startPad; i++) cells += '<span class="cal-cell is-pad"></span>';
+    for (var day = 1; day <= daysInMonth; day++) {
+      var key = y + "-" + String(m + 1).padStart(2, "0") + "-" + String(day).padStart(2, "0");
+      var hit = sales[key];
+      var cls = "cal-cell";
+      if (hit && hit.count) cls += " has-sales";
+      if (key === todayKey) cls += " is-today";
+      if (calSelected === key) cls += " is-selected";
+      cells +=
+        '<button type="button" class="' + cls + '" data-cal-day="' + key + '">' +
+          "<b>" + day + "</b>" +
+          (hit && hit.count
+            ? '<span class="cal-amt">' + hit.count + " · " + SH.money(hit.cents) + "</span>"
+            : '<span class="cal-amt is-mute">—</span>') +
+        "</button>";
+    }
+    grid.innerHTML = heads + cells;
+    if (sum) {
+      if (calSelected && sales[calSelected]) {
+        sum.textContent = calSelected + " · " + sales[calSelected].count + " ventas · " + SH.money(sales[calSelected].cents);
+        ledgerRange = "day";
+      } else {
+        var monthCents = 0;
+        var monthCount = 0;
+        Object.keys(sales).forEach(function (k) {
+          if (k.indexOf(y + "-" + String(m + 1).padStart(2, "0")) === 0) {
+            monthCount += sales[k].count;
+            monthCents += sales[k].cents;
+          }
+        });
+        sum.textContent = "Mes · " + monthCount + " ventas · " + SH.money(monthCents);
+      }
+    }
+  }
+
   function paint(rows) {
     allOrders = rows || [];
-    var box = document.getElementById("orders");
     var live = allOrders.filter(function (order) {
       return order.status !== "entregada" && order.status !== "recogida" && order.status !== "cancelada";
     });
-    box.innerHTML = live.length
-      ? live.map(function (order, i) { return orderCard(order, true, i); }).join("")
-      : '<p class="empty"><span class="empty-title">Sin pedidos activos</span><span class="empty-sub">Despacha desde aquí cuando llegue uno</span></p>';
+    paintOrders(live);
     paintDash(live);
     notifyKitchen(live);
     paintRecentClosed(allOrders);
     paintGuests(allOrders);
     paintLedger();
+    paintCalendar();
     paintMap(live);
   }
 
@@ -732,6 +911,10 @@
         if (!deskReady || document.getElementById("desk").hidden) return;
         if (meta && meta.reason === "ping") {
           paintLink(meta.link, false);
+          return;
+        }
+        if (meta && meta.reason === "chat") {
+          refreshChat();
           return;
         }
         refresh().then(function () {
@@ -946,6 +1129,8 @@
       var tab = event.target.closest("[data-range]");
       if (!tab) return;
       ledgerRange = tab.getAttribute("data-range");
+      calSelected = "";
+      paintCalendar();
       paintLedger();
     });
   }
@@ -957,7 +1142,7 @@
       if (cents !== null) over[input.getAttribute("data-price")] = cents;
     });
     localStorage.setItem("sh.prices", JSON.stringify(over));
-    var note = document.getElementById("house-note");
+    var note = document.getElementById("carta-note") || document.getElementById("house-note");
     if (note) note.textContent = "Guardando carta y avisando a Snack AI…";
     SH.pushBook().then(function () {
       if (typeof SH.syncAgentKb === "function") {
@@ -994,13 +1179,24 @@
   wirePinEye("pin", "pin-eye");
   wirePinEye("new-pin", "new-pin-eye");
 
-  document.getElementById("chat-toggle").addEventListener("click", function () {
-    var panel = document.getElementById("chat");
-    panel.hidden = !panel.hidden;
-    if (!panel.hidden) refreshChat();
-  });
+  var deskTabs = document.getElementById("desk-tabs");
+  if (deskTabs) {
+    deskTabs.addEventListener("click", function (event) {
+      var tab = event.target.closest("[data-tab]");
+      if (!tab) return;
+      switchTab(tab.getAttribute("data-tab"));
+    });
+  }
+
+  var chatFab = document.getElementById("chat-fab");
+  if (chatFab) {
+    chatFab.hidden = false;
+    chatFab.addEventListener("click", function () {
+      setChatOpen(!chatOpen());
+    });
+  }
   document.getElementById("chat-close").addEventListener("click", function () {
-    document.getElementById("chat").hidden = true;
+    setChatOpen(false);
   });
   document.getElementById("chat-form").addEventListener("submit", function (event) {
     event.preventDefault();
@@ -1010,6 +1206,36 @@
     input.value = "";
     sendChat(text);
   });
+
+  var calPrev = document.getElementById("cal-prev");
+  var calNext = document.getElementById("cal-next");
+  var calGrid = document.getElementById("cal-grid");
+  if (calPrev) {
+    calPrev.addEventListener("click", function () {
+      calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() - 1, 1);
+      calSelected = "";
+      paintCalendar();
+      paintLedger();
+    });
+  }
+  if (calNext) {
+    calNext.addEventListener("click", function () {
+      calCursor = new Date(calCursor.getFullYear(), calCursor.getMonth() + 1, 1);
+      calSelected = "";
+      paintCalendar();
+      paintLedger();
+    });
+  }
+  if (calGrid) {
+    calGrid.addEventListener("click", function (event) {
+      var cell = event.target.closest("[data-cal-day]");
+      if (!cell) return;
+      var day = cell.getAttribute("data-cal-day");
+      calSelected = calSelected === day ? "" : day;
+      paintCalendar();
+      paintLedger();
+    });
+  }
 
   var simFlash = document.getElementById("sim-flash");
   var simExtras = document.getElementById("sim-extras");

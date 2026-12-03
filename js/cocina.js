@@ -312,6 +312,10 @@
           paintLink(meta.link, false);
           return;
         }
+        if (meta && meta.reason === "chat") {
+          refreshChat();
+          return;
+        }
         refresh().then(function () { paintLink(meta && meta.link, meta && meta.reason === "sse"); });
       }, {
         visibleMs: POLL_MS,
@@ -667,22 +671,29 @@
     });
   }
 
-  /* chat */
+  /* chat — same local+server bridge as caja */
   function refreshChat() {
-    return fetch("/api/chat", { headers: pinHeaders() }).then(function (res) {
-      if (!res.ok) throw new Error("no");
-      return res.json();
-    }).then(function (msgs) {
+    var loader = window.SH && typeof SH.loadChat === "function"
+      ? SH.loadChat()
+      : fetch("/api/chat", { headers: pinHeaders() }).then(function (res) {
+        if (!res.ok) throw new Error("no");
+        return res.json();
+      }).catch(function () { return []; });
+    return loader.then(function (msgs) {
       paintChat(Array.isArray(msgs) ? msgs : []);
-    }).catch(function () {});
+    });
   }
 
   function paintChat(msgs) {
     var log = $("chat-log");
     if (!log) return;
+    msgs = msgs || [];
     if (msgs.length > chatSeen && chatSeen > 0) {
       var last = msgs[msgs.length - 1];
-      if (last && last.role === "boss") $("chat").hidden = false;
+      if (last && last.role === "boss") {
+        if ($("chat")) $("chat").hidden = false;
+        if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
+      }
     }
     chatSeen = msgs.length;
     log.innerHTML = msgs.map(function (m) {
@@ -693,14 +704,14 @@
   }
 
   function sendChat(text) {
-    return fetch("/api/chat", {
-      method: "POST",
-      headers: pinHeaders(),
-      body: JSON.stringify({ role: ROLE, text: text, created: new Date().toISOString() })
-    }).then(function (res) {
-      if (!res.ok) throw new Error("no");
-      return refreshChat();
-    });
+    var sender = window.SH && typeof SH.postChat === "function"
+      ? SH.postChat({ role: ROLE, text: text, name: "Kitchen Crew" })
+      : fetch("/api/chat", {
+        method: "POST",
+        headers: pinHeaders(),
+        body: JSON.stringify({ role: ROLE, text: text, name: "Kitchen Crew", created: new Date().toISOString() })
+      });
+    return sender.then(function () { return refreshChat(); });
   }
 
   /* settings */
