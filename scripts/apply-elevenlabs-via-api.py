@@ -111,7 +111,10 @@ def main():
                 "dynamic_variables": {
                     "dynamic_variable_placeholders": {
                         "user_name": "",
-                        "guest_first_name": ""
+                        "guest_first_name": "",
+                        "live_prices": "",
+                        "guest_allergy": "",
+                        "allergy_asked": "no"
                     }
                 },
             },

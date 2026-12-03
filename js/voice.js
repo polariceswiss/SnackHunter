@@ -35,9 +35,20 @@
     var name = guestName();
     // first_message is: Welcome to Snack Hunter Cafeteria{{user_name}}. …
     // so pass ", Maria" or "" (never invent a name).
+    var prices = "";
+    var allergy = "";
+    var allergyAsked = false;
+    try {
+      if (window.SH && typeof SH.livePriceDigest === "function") prices = SH.livePriceDigest();
+      if (window.SH && typeof SH.getAllergy === "function") allergy = SH.getAllergy() || "";
+      if (window.SH && typeof SH.allergyAsked === "function") allergyAsked = !!SH.allergyAsked();
+    } catch (e) {}
     return {
       user_name: name ? (", " + name) : "",
-      guest_first_name: name || ""
+      guest_first_name: name || "",
+      live_prices: prices,
+      guest_allergy: allergy,
+      allergy_asked: allergyAsked ? "yes" : "no"
     };
   }
 
@@ -108,6 +119,9 @@
       });
     }
     var raw = parameters || {};
+    if (raw.allergy != null || raw.none_allergy === true) {
+      setGuestAllergy({ allergy: raw.allergy, none: raw.none_allergy });
+    }
     if (!window.SH || typeof SH.syncSpoken !== "function") {
       return JSON.stringify({ ok: false, error: "Cart bridge not ready." });
     }
@@ -147,6 +161,26 @@
     });
   }
 
+  function setGuestAllergy(parameters) {
+    var raw = parameters || {};
+    var value = raw.allergy != null ? raw.allergy : (raw.items || raw.text || raw.value || "");
+    if (Array.isArray(value)) value = value.join(", ");
+    if (!window.SH || typeof SH.setAllergy !== "function") {
+      return JSON.stringify({ ok: false, error: "Allergy bridge not ready." });
+    }
+    var none = raw.none === true || raw.none === "true" || /^(no|none|nada|sin)$/i.test(String(value || "").trim());
+    var res = SH.setAllergy(none ? "no" : value);
+    return JSON.stringify({
+      ok: true,
+      allergy: res.allergy || "",
+      none: !!res.none,
+      asked: true,
+      message: res.none
+        ? "Marked no allergies. Do NOT ask again this visit. Continue the order."
+        : "Saved allergy banner: ALÉRGICO A: " + res.allergy + ". It shows in CAPS on the ticket — not as a normal note. Do NOT ask again this visit."
+    });
+  }
+
   function clientTools() {
     return {
       open_cart_with_items: function (parameters) {
@@ -157,6 +191,9 @@
       },
       navigate_menu_section: function (parameters) {
         return navigateMenuSection(parameters || {});
+      },
+      set_guest_allergy: function (parameters) {
+        return setGuestAllergy(parameters || {});
       }
     };
   }

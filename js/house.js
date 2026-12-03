@@ -1272,7 +1272,11 @@
     }).then(function (book) {
       if (book && book.prices && Object.keys(book.prices).length) write("sh.prices", book.prices);
       if (book && book.settings && Object.keys(book.settings).length) {
-        write("sh.settings", Object.assign({}, read("sh.settings", {}), book.settings));
+        // Public book never includes pin — never merge a pin from the wire.
+        var safe = Object.assign({}, book.settings);
+        delete safe.pin;
+        var prev = read("sh.settings", {}) || {};
+        write("sh.settings", Object.assign({}, prev, safe, prev.pin ? { pin: prev.pin } : {}));
         if (book.settings.googleClientId) HOUSE.googleClientId = String(book.settings.googleClientId);
       }
     }).catch(function () {});
@@ -1286,9 +1290,157 @@
     }).then(function (res) {
       if (res && res.ok) {
         try { sessionStorage.setItem("sh.cajaPin", String(settings().pin)); } catch (e) {}
+        syncAgentKb();
       }
       return res;
     }).catch(function () {});
+  }
+
+  /** Tell the house server to rebuild Snack AI KB with live caja prices (PIN-gated). */
+  function syncAgentKb() {
+    return fetch("/api/kb/sync", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-House-Pin": String(staffPin()) },
+      body: "{}"
+    }).then(function (res) {
+      return res && res.ok ? res.json().catch(function () { return { ok: true }; }) : { ok: false };
+    }).catch(function () { return { ok: false }; });
+  }
+
+  var ALLERGY_ALIASES = {
+    mani: "MANÍ",
+    maní: "MANÍ",
+    cacahuate: "MANÍ",
+    peanut: "MANÍ",
+    peanuts: "MANÍ",
+    nuez: "NUECES",
+    nueces: "NUECES",
+    walnut: "NUECES",
+    tree_nut: "NUECES",
+    huevo: "HUEVO",
+    huevos: "HUEVO",
+    egg: "HUEVO",
+    eggs: "HUEVO",
+    leche: "LÁCTEOS",
+    lacteos: "LÁCTEOS",
+    lácteos: "LÁCTEOS",
+    dairy: "LÁCTEOS",
+    milk: "LÁCTEOS",
+    queso: "QUESO",
+    cheese: "QUESO",
+    gluten: "GLUTEN",
+    trigo: "GLUTEN",
+    wheat: "GLUTEN",
+    harina: "GLUTEN",
+    pan: "GLUTEN",
+    soya: "SOYA",
+    soja: "SOYA",
+    soy: "SOYA",
+    pescado: "PESCADO",
+    fish: "PESCADO",
+    mariscos: "MARISCOS",
+    shellfish: "MARISCOS",
+    camaron: "MARISCOS",
+    camarón: "MARISCOS",
+    shrimp: "MARISCOS",
+    tomate: "TOMATE",
+    tomato: "TOMATE",
+    cebolla: "CEBOLLA",
+    onion: "CEBOLLA",
+    ajo: "AJO",
+    garlic: "AJO",
+    mostaza: "MOSTAZA",
+    mustard: "MOSTAZA",
+    sesamo: "SÉSAMO",
+    sésamo: "SÉSAMO",
+    sesame: "SÉSAMO",
+    aguacate: "AGUACATE",
+    avocado: "AGUACATE",
+    jamon: "JAMÓN",
+    jamón: "JAMÓN",
+    ham: "JAMÓN",
+    lechon: "LECHÓN",
+    lechón: "LECHÓN",
+    pork: "LECHÓN",
+    pollo: "POLLO",
+    chicken: "POLLO",
+    bistec: "BISTEC",
+    steak: "BISTEC"
+  };
+
+  function foldAccent(value) {
+    var s = String(value || "").toLowerCase();
+    try { s = s.normalize("NFD").replace(/[\u0300-\u036f]/g, ""); } catch (e) {}
+    return s;
+  }
+
+  function normalizeAllergyToken(raw) {
+    var key = foldAccent(raw)
+      .replace(/[^a-z0-9\s_-]/gi, " ")
+      .replace(/\s+/g, " ").trim();
+    if (!key) return "";
+    if (ALLERGY_ALIASES[key]) return ALLERGY_ALIASES[key];
+    var compact = key.replace(/\s+/g, "_");
+    if (ALLERGY_ALIASES[compact]) return ALLERGY_ALIASES[compact];
+    // Match menu product names we actually sell.
+    var hit = "";
+    menu().some(function (item) {
+      var names = [item.id, item.name, item.en, item.fr].map(function (v) { return foldAccent(v); });
+      if (names.indexOf(key) >= 0 || names.indexOf(compact) >= 0) {
+        hit = String(item.name || item.id).toUpperCase();
+        return true;
+      }
+      return false;
+    });
+    if (hit) return hit;
+    return key.toUpperCase().slice(0, 40);
+  }
+
+  function formatAllergy(value) {
+    var parts = String(value || "").split(/[,;/|]+/).map(normalizeAllergyToken).filter(Boolean);
+    var seen = {};
+    var out = [];
+    parts.forEach(function (part) {
+      if (seen[part]) return;
+      seen[part] = true;
+      out.push(part);
+    });
+    return out.join(" · ").slice(0, 160);
+  }
+
+  function getAllergy() {
+    try { return formatAllergy(sessionStorage.getItem("sh.allergy") || ""); } catch (e) { return ""; }
+  }
+
+  function allergyAsked() {
+    try { return sessionStorage.getItem("sh.allergyAsked") === "1"; } catch (e) { return false; }
+  }
+
+  function setAllergy(raw, opts) {
+    var none = /^(no|none|nada|sin|nope|false|0)$/i.test(String(raw || "").trim());
+    var text = none ? "" : formatAllergy(raw);
+    try {
+      sessionStorage.setItem("sh.allergyAsked", "1");
+      if (text) sessionStorage.setItem("sh.allergy", text);
+      else sessionStorage.removeItem("sh.allergy");
+    } catch (e) {}
+    try {
+      document.dispatchEvent(new CustomEvent("sh:allergy", { detail: { allergy: text, asked: true } }));
+    } catch (e) {}
+    return { ok: true, allergy: text, asked: true, none: none || !text };
+  }
+
+  function clearAllergySession() {
+    try {
+      sessionStorage.removeItem("sh.allergy");
+      sessionStorage.removeItem("sh.allergyAsked");
+    } catch (e) {}
+  }
+
+  function livePriceDigest() {
+    return menu().slice(0, 80).map(function (item) {
+      return item.id + "=$" + (item.cents / 100).toFixed(2);
+    }).join("; ").slice(0, 1800);
   }
 
   var CONSENT_VERSION = 1;
@@ -1388,6 +1540,13 @@
     clearTestOrders: clearTestOrders,
     pullBook: pullBook,
     pushBook: pushBook,
+    syncAgentKb: syncAgentKb,
+    formatAllergy: formatAllergy,
+    getAllergy: getAllergy,
+    setAllergy: setAllergy,
+    allergyAsked: allergyAsked,
+    clearAllergySession: clearAllergySession,
+    livePriceDigest: livePriceDigest,
     onHouseChange: onHouseChange,
     startRealtime: startRealtime,
     consentRecord: consentRecord,

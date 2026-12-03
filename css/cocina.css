@@ -13,7 +13,60 @@
   --serif: "Fraunces", serif;
   --sans: "Outfit", sans-serif;
   --radius: 1.15rem;
+  --text-scale: 1;
+  --radius-scale: 1;
+  font-size: calc(16px * var(--text-scale));
 }
+html[data-cocina-skin="sage"] {
+  --ember: #4f8f62;
+  --ember-deep: #2f6b45;
+  --ink: #0c1210;
+  --ink-2: #101814;
+  --panel: #14201a;
+  --panel-2: #1b2a22;
+}
+html[data-cocina-skin="midnight"] {
+  --ember: #6ea8ff;
+  --ember-deep: #3d6fbf;
+  --ink: #070b14;
+  --ink-2: #0b1220;
+  --panel: #121a2a;
+  --panel-2: #182338;
+  --paper: #e8eef8;
+}
+html[data-cocina-skin="mustard"] {
+  --ember: #d4a017;
+  --ember-deep: #a67c00;
+  --ink: #14110a;
+  --ink-2: #1a160e;
+  --panel: #1c1810;
+  --panel-2: #262014;
+}
+html[data-cocina-skin="paper"] {
+  --ember: #c45c2a;
+  --ember-deep: #9a3f18;
+  --ink: #f4efe6;
+  --ink-2: #ebe4d8;
+  --panel: #efe8dc;
+  --panel-2: #e5dccb;
+  --paper: #1a1510;
+  --mute: rgba(26, 21, 16, 0.58);
+  --line: rgba(26, 21, 16, 0.12);
+}
+html[data-cocina-skin="paper"] body,
+html[data-cocina-skin="paper"] .desk {
+  color: #1a1510;
+}
+.ticket-card,
+.settings-sheet,
+.flash-panel,
+.note-sheet,
+.chat-panel {
+  border-radius: calc(var(--radius) * var(--radius-scale));
+}
+html[data-ticket-density="tight"] .ticket-card { padding: 0.7rem 0.8rem; }
+html[data-ticket-density="roomy"] .ticket-card { padding: 1.25rem 1.2rem; }
+html[data-ticket-density="roomy"] .dish-title { font-size: 1.35rem; }
 
 * { box-sizing: border-box; }
 
@@ -226,36 +279,68 @@ html, body {
   font-size: 0.95rem;
 }
 
-.print-chip {
+.config-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  justify-content: center;
+  width: 2.45rem;
+  height: 2.45rem;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: rgba(31, 26, 21, 0.9);
   color: var(--paper);
-  padding: 0.45rem 0.85rem;
-  font: inherit;
-  font-size: 0.78rem;
+  padding: 0;
   cursor: pointer;
 }
-
-.print-chip .dot {
-  width: 0.55rem;
-  height: 0.55rem;
+.config-btn svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  fill: currentColor;
+  opacity: 0.9;
+}
+.config-dot {
+  position: absolute;
+  top: 0.28rem;
+  right: 0.28rem;
+  width: 0.48rem;
+  height: 0.48rem;
   border-radius: 50%;
   background: #666;
-  box-shadow: 0 0 0 3px rgba(102, 102, 102, 0.2);
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.35);
 }
-
-.print-chip.is-ready .dot {
+.config-dot.is-ready,
+.config-btn.is-ready .config-dot {
   background: var(--sage);
-  box-shadow: 0 0 0 3px rgba(79, 143, 98, 0.25);
 }
-
-.print-chip.is-warn .dot {
+.config-dot.is-warn,
+.config-btn.is-warn .config-dot {
   background: var(--ember);
-  box-shadow: 0 0 0 3px rgba(232, 145, 58, 0.25);
+}
+.allergy-banner {
+  margin: 0.45rem 0 0.35rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.55rem;
+  background: rgba(200, 60, 40, 0.22);
+  border: 1px solid rgba(240, 120, 90, 0.55);
+  color: #ffd2c4;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-size: 0.82rem;
+  line-height: 1.25;
+}
+.allergy-banner.is-compact {
+  margin-top: 0.35rem;
+  font-size: 0.74rem;
+}
+.badge.allergy {
+  background: rgba(200, 60, 40, 0.28);
+  color: #ffd2c4;
+  border: 1px solid rgba(240, 120, 90, 0.45);
+}
+.ticket-card.has-allergy {
+  outline: 1px solid rgba(240, 120, 90, 0.35);
 }
 
 .ghost-btn {
@@ -860,6 +945,77 @@ html, body {
   margin: 0 0 1.1rem;
   color: var(--mute);
   line-height: 1.45;
+}
+.settings-tabs {
+  display: flex;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+}
+.settings-tab {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--mute);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.45rem 0.9rem;
+  cursor: pointer;
+}
+.settings-tab.is-on {
+  color: var(--ink-2);
+  background: var(--ember);
+  border-color: transparent;
+}
+.skin-label {
+  margin: 0 0 0.45rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ember);
+  font-weight: 600;
+}
+.skin-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6.2rem, 1fr));
+  gap: 0.55rem;
+  margin: 0 0 1rem;
+}
+.skin-card {
+  display: grid;
+  gap: 0.4rem;
+  justify-items: center;
+  padding: 0.7rem 0.45rem;
+  border-radius: 0.9rem;
+  border: 1px solid var(--line);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--paper);
+  cursor: pointer;
+  font: inherit;
+}
+.skin-card.is-on {
+  border-color: var(--ember);
+  box-shadow: 0 0 0 1px var(--ember);
+}
+.skin-card .swatch {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--a), var(--b));
+  border: 2px solid rgba(255, 255, 255, 0.15);
+}
+.skin-card b {
+  font-size: 0.72rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.look-grid label input[type="color"] {
+  height: 2.4rem;
+  padding: 0.15rem;
+  cursor: pointer;
 }
 
 .tech-grid {

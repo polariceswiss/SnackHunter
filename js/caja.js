@@ -372,6 +372,9 @@
             " · " + escapeHtml(when(order)) +
             (order.purchaseId ? " · <code>" + escapeHtml(order.purchaseId) + "</code>" : "") +
           "</p>" +
+          (order.allergy
+            ? '<p class="allergy-banner" role="status">ALÉRGICO A: ' + escapeHtml(order.allergy) + "</p>"
+            : "") +
           kitchen +
           '<p class="ticket-sum">' +
             escapeHtml(whereLine(order)) + " · <b>" + SH.money(order.total) + "</b> · " + escapeHtml(order.pay || "") +
@@ -758,8 +761,19 @@
       if (cents !== null) over[input.getAttribute("data-price")] = cents;
     });
     localStorage.setItem("sh.prices", JSON.stringify(over));
-    SH.pushBook();
-    document.getElementById("house-note").textContent = "La carta quedó guardada. Quien pida en esta casa la ve.";
+    var note = document.getElementById("house-note");
+    if (note) note.textContent = "Guardando carta y avisando a Snack AI…";
+    SH.pushBook().then(function () {
+      if (typeof SH.syncAgentKb === "function") {
+        return SH.syncAgentKb().then(function (res) {
+          if (!note) return;
+          if (res && res.pushed) note.textContent = "Carta guardada · Snack AI ya tiene los precios nuevos.";
+          else if (res && res.built) note.textContent = "Carta guardada · KB local lista (Snack AI se actualiza si hay clave ElevenLabs).";
+          else note.textContent = "La carta quedó guardada. Quien pida en esta casa la ve.";
+        });
+      }
+      if (note) note.textContent = "La carta quedó guardada. Quien pida en esta casa la ve.";
+    });
   });
 
   document.getElementById("house-form").addEventListener("submit", function (event) {

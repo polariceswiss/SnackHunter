@@ -6,6 +6,7 @@
   var FLASH_MS = 3000;
   var STAR_MS = 2000;
   var STORE = "sh.cocinaPrint";
+  var THEME_STORE = "sh.cocinaTheme";
   var ROLE = "crew";
   var seen = {};
   var flashing = null;
@@ -20,6 +21,7 @@
   var serialWriter = null;
   var expanded = {};
   var cfg = loadCfg();
+  var theme = loadTheme();
 
   function $(id) { return document.getElementById(id); }
 
@@ -34,7 +36,11 @@
   }
 
   function defaults() {
-    return { tech: "browser", width: "80", copies: 1, autoPrint: true, autoCut: true, beep: false, host: "", port: 9100, baud: 9600 };
+    return { tech: "browser", width: "80", copies: 1, autoPrint: true, autoCut: true, beep: false, host: "", port: 9100, baud: 9600, setupDone: false };
+  }
+
+  function themeDefaults() {
+    return { skin: "ember", textScale: 1, radiusScale: 1, accent: "", density: "cozy" };
   }
 
   function loadCfg() {
@@ -42,31 +48,76 @@
     catch (e) { return defaults(); }
   }
 
+  function loadTheme() {
+    try { return Object.assign(themeDefaults(), JSON.parse(localStorage.getItem(THEME_STORE) || "{}")); }
+    catch (e) { return themeDefaults(); }
+  }
+
+  function printerReady() {
+    if (cfg.tech === "none") return true;
+    if (cfg.tech === "network") return !!cfg.host;
+    if (cfg.tech === "serial") return !!serialPort;
+    return cfg.tech === "browser";
+  }
+
   function saveCfg(next) {
     cfg = Object.assign(defaults(), next || cfg);
+    if (printerReady()) cfg.setupDone = true;
     try { localStorage.setItem(STORE, JSON.stringify(cfg)); } catch (e) {}
-    paintPrintChip();
+    paintConfigBtn();
     paintHint();
   }
 
-  function techLabel(tech) {
-    return ({ browser: "Sistema", network: "Red ESC/POS", serial: "USB", none: "Pantalla" })[tech] || "Impresora";
+  function saveTheme(next) {
+    theme = Object.assign(themeDefaults(), next || theme);
+    try { localStorage.setItem(THEME_STORE, JSON.stringify(theme)); } catch (e) {}
+    applyTheme();
   }
 
-  function paintPrintChip() {
-    var chip = $("print-chip");
-    var label = $("print-label");
-    if (!chip || !label) return;
-    label.textContent = techLabel(cfg.tech);
-    chip.classList.toggle("is-ready", cfg.tech !== "none" && !(cfg.tech === "network" && !cfg.host) && !(cfg.tech === "serial" && !serialPort));
-    chip.classList.toggle("is-warn", (cfg.tech === "network" && !cfg.host) || (cfg.tech === "serial" && !serialPort));
+  function applyTheme() {
+    var root = document.documentElement;
+    root.setAttribute("data-cocina-skin", theme.skin || "ember");
+    root.style.setProperty("--text-scale", String(theme.textScale || 1));
+    root.style.setProperty("--radius-scale", String(theme.radiusScale || 1));
+    if (theme.accent) root.style.setProperty("--ember", theme.accent);
+    else root.style.removeProperty("--ember");
+    root.setAttribute("data-ticket-density", theme.density || "cozy");
+  }
+
+  function paintConfigBtn() {
+    var btn = $("config-btn");
+    var dot = $("config-dot");
+    if (!btn) return;
+    var ready = cfg.setupDone && printerReady();
+    var warn = !printerReady() || (cfg.tech === "serial" && !serialPort);
+    btn.classList.toggle("is-ready", ready && !warn);
+    btn.classList.toggle("is-warn", !!warn);
+    btn.title = ready ? "Configuración · impresora lista" : "Configuración · impresora";
+    if (dot) {
+      dot.classList.toggle("is-ready", ready && !warn);
+      dot.classList.toggle("is-warn", !!warn);
+    }
   }
 
   function paintHint() {
     var hint = $("print-hint");
     if (!hint) return;
-    hint.textContent = cfg.tech === "none" ? "Solo lectura · sin auto-print" :
-      cfg.autoPrint ? "Al llegar: flash 3s + comanda" : "Flash 3s · impresión manual";
+    if (cfg.setupDone && printerReady()) {
+      hint.hidden = true;
+      hint.textContent = "";
+      return;
+    }
+    hint.hidden = false;
+    hint.textContent = cfg.tech === "none"
+      ? "Solo pantalla · abre ⚙ Config si quieres imprimir"
+      : "Abre ⚙ Config para dejar la impresora lista";
+  }
+
+  function allergyBanner(order) {
+    var raw = (order && order.allergy) || "";
+    if (!raw && typeof SH.formatAllergy === "function") raw = "";
+    var text = typeof SH.formatAllergy === "function" ? SH.formatAllergy(raw) : String(raw || "").trim().toUpperCase();
+    return text ? ("ALÉRGICO A: " + text) : "";
   }
 
   function wirePinEye(inputId, btnId) {
@@ -94,8 +145,9 @@
         void desk.offsetWidth;
         desk.classList.add("is-enter");
       }
-      try { syncSettingsForm(); } catch (e) {}
-      paintPrintChip();
+      try { syncSettingsForm(); syncLookForm(); } catch (e) {}
+      applyTheme();
+      paintConfigBtn();
       paintHint();
       tickClock();
       setInterval(tickClock, 1000);
@@ -311,6 +363,12 @@
     clearTimeout(flashTimer);
     $("flash-name").textContent = (order.guest && order.guest.name) || "Sin nombre";
     $("flash-meta").textContent = order.id + " · " + where(order) + " · " + (order.pay || "");
+    var allergy = allergyBanner(order);
+    var allergyNode = $("flash-allergy");
+    if (allergyNode) {
+      allergyNode.hidden = !allergy;
+      allergyNode.textContent = allergy;
+    }
     $("flash-items").innerHTML = renderItems(itemLines(order), true);
     $("flash-total").textContent = money(order.total);
     $("flash").hidden = false;
@@ -355,8 +413,13 @@
       var kitchenBit = order.kitchenNote
         ? '<p class="kitchen-note">Nota a caja: ' + escapeHtml(order.kitchenNote) + "</p>"
         : "";
+      var allergy = allergyBanner(order);
+      var allergyBit = allergy
+        ? '<p class="allergy-banner" role="status">' + escapeHtml(allergy) + "</p>"
+        : "";
       var detail =
         '<div class="ticket-detail' + (open ? " is-open" : "") + '" id="detail-' + order.id + '"' + (open ? "" : " hidden") + ">" +
+          allergyBit +
           '<p class="detail-kicker">Qué pidió</p>' +
           "<ol>" + renderItems(lines, true) + "</ol>" +
           '<p class="detail-meta">' + escapeHtml(where(order)) + " · " + escapeHtml(order.pay || "") + " · " + money(order.total) + "</p>" +
@@ -367,14 +430,17 @@
           (order.status === "nueva" ? " is-hot" : "") +
           (order.status === "plancha" ? " is-prep" : "") +
           (order.status === "lista" ? " is-ready" : "") +
+          (allergy ? " has-allergy" : "") +
           (open ? " is-expanded" : "") +
           '" data-id="' + order.id + '" style="--i:' + index + '">' +
           '<div class="ticket-top">' +
             '<span class="ord">#' + ("0" + (index + 1)).slice(-2) + "</span>" +
             badge +
+            (allergy ? '<span class="badge allergy">Alergia</span>' : "") +
           "</div>" +
           '<h3 class="dish-title">' + escapeHtml(title) + "</h3>" +
           '<p class="who">' + escapeHtml((order.guest && order.guest.name) || "—") + "</p>" +
+          (allergy && !open ? '<p class="allergy-banner is-compact">' + escapeHtml(allergy) + "</p>" : "") +
           '<p class="meta">' + escapeHtml(order.id) + " · " + when(order) + " · " + lines.length + (lines.length === 1 ? " ítem" : " ítems") + "</p>" +
           '<button type="button" class="expand-btn" data-expand="' + order.id + '" aria-expanded="' + (open ? "true" : "false") + '">' +
             (open ? "Cerrar pedido" : "Ver pedido") +
@@ -416,6 +482,10 @@
     var parts = [bytes(0x1b, 0x40), bytes(0x1b, 0x61, 0x01), bytes(0x1d, 0x21, 0x11), bytes("SNACK HUNTER\n"), bytes(0x1d, 0x21, 0x00), bytes("COMANDA\n"), bytes(0x1b, 0x61, 0x00)];
     parts.push(bytes(0x1d, 0x21, 0x11), bytes(((order.guest && order.guest.name) || "") + "\n"), bytes(0x1d, 0x21, 0x00));
     parts.push(bytes(order.id + "\n" + where(order) + "\n"));
+    var allergy = allergyBanner(order);
+    if (allergy) {
+      parts.push(bytes(0x1d, 0x21, 0x11), bytes(allergy + "\n"), bytes(0x1d, 0x21, 0x00), bytes("\n"));
+    }
     itemLines(order).forEach(function (row) {
       parts.push(bytes(row.name + "\n"));
       if (row.note) parts.push(bytes("  " + row.note + "\n"));
@@ -441,9 +511,12 @@
         (row.expand && row.parts.length ? "<div>" + escapeHtml(row.parts.join(" · ")) + "</div>" : "") +
         "</div>";
     }).join("");
+    var allergy = allergyBanner(order);
     frame.srcdoc = "<!doctype html><html><body style='font-family:monospace;padding:8px'>" +
       "<b>SNACK HUNTER</b><br>" + escapeHtml((order.guest && order.guest.name) || "") + "<br>" +
-      escapeHtml(order.id) + "<hr>" + items + "<hr>" + money(order.total) +
+      escapeHtml(order.id) +
+      (allergy ? "<div style='font-weight:700;margin:8px 0;letter-spacing:.04em'>" + escapeHtml(allergy) + "</div>" : "") +
+      "<hr>" + items + "<hr>" + money(order.total) +
       "<script>onload=function(){print()}<\/script></body></html>";
     return Promise.resolve();
   }
@@ -530,15 +603,49 @@
       beep: $("beep").checked,
       host: ($("net-host").value || "").trim(),
       port: Number($("net-port").value) || 9100,
-      baud: Number($("baud").value) || 9600
+      baud: Number($("baud").value) || 9600,
+      setupDone: true
     };
+  }
+  function syncLookForm() {
+    document.querySelectorAll(".skin-card").forEach(function (card) {
+      card.classList.toggle("is-on", card.getAttribute("data-skin") === (theme.skin || "ember"));
+    });
+    if ($("text-scale")) $("text-scale").value = String(theme.textScale || 1);
+    if ($("radius-scale")) $("radius-scale").value = String(theme.radiusScale || 1);
+    if ($("accent-color")) $("accent-color").value = theme.accent || "#e8913a";
+    if ($("ticket-density")) $("ticket-density").value = theme.density || "cozy";
+  }
+  function readLookForm() {
+    var skinNode = document.querySelector(".skin-card.is-on");
+    return {
+      skin: skinNode ? skinNode.getAttribute("data-skin") : (theme.skin || "ember"),
+      textScale: Number($("text-scale") && $("text-scale").value) || 1,
+      radiusScale: Number($("radius-scale") && $("radius-scale").value) || 1,
+      accent: ($("accent-color") && $("accent-color").value) || "",
+      density: ($("ticket-density") && $("ticket-density").value) || "cozy"
+    };
+  }
+  function showSettingsTab(name) {
+    document.querySelectorAll(".settings-tab").forEach(function (tab) {
+      var on = tab.getAttribute("data-tab") === name;
+      tab.classList.toggle("is-on", on);
+      tab.setAttribute("aria-selected", on ? "true" : "false");
+    });
+    if ($("tab-print")) $("tab-print").hidden = name !== "print";
+    if ($("tab-look")) $("tab-look").hidden = name !== "look";
   }
   function toggleTechFields() {
     var tech = (document.querySelector('input[name="tech"]:checked') || {}).value;
     if ($("network-fields")) $("network-fields").hidden = tech !== "network";
     if ($("serial-fields")) $("serial-fields").hidden = tech !== "serial";
   }
-  function openSettings() { syncSettingsForm(); $("settings").hidden = false; }
+  function openSettings(tab) {
+    syncSettingsForm();
+    syncLookForm();
+    showSettingsTab(tab === "look" ? "look" : (cfg.setupDone ? "look" : "print"));
+    $("settings").hidden = false;
+  }
   function closeSettings() { $("settings").hidden = true; }
 
   /* events */
@@ -578,14 +685,42 @@
     } catch (e) {}
     location.reload();
   });
-  $("settings-btn").addEventListener("click", openSettings);
-  $("print-chip").addEventListener("click", openSettings);
-  $("settings-close").addEventListener("click", function () { saveCfg(readSettingsForm()); closeSettings(); });
+  if ($("config-btn")) $("config-btn").addEventListener("click", function () { openSettings(); });
+  $("settings-close").addEventListener("click", function () {
+    saveCfg(Object.assign(readSettingsForm(), { setupDone: true }));
+    saveTheme(readLookForm());
+    closeSettings();
+  });
+  document.querySelectorAll(".settings-tab").forEach(function (tab) {
+    tab.addEventListener("click", function () { showSettingsTab(tab.getAttribute("data-tab")); });
+  });
   document.querySelectorAll('input[name="tech"]').forEach(function (n) { n.addEventListener("change", toggleTechFields); });
-  $("save-print").addEventListener("click", function () { saveCfg(readSettingsForm()); $("settings-msg").textContent = "Guardado."; });
+  document.querySelectorAll(".skin-card").forEach(function (card) {
+    card.addEventListener("click", function () {
+      document.querySelectorAll(".skin-card").forEach(function (node) { node.classList.remove("is-on"); });
+      card.classList.add("is-on");
+    });
+  });
+  $("save-print").addEventListener("click", function () {
+    saveCfg(readSettingsForm());
+    $("settings-msg").textContent = "Impresora guardada. Queda detrás de ⚙.";
+  });
+  if ($("save-look")) {
+    $("save-look").addEventListener("click", function () {
+      saveTheme(readLookForm());
+      $("settings-msg").textContent = "Look aplicado en esta cocina.";
+    });
+  }
+  if ($("reset-look")) {
+    $("reset-look").addEventListener("click", function () {
+      saveTheme(themeDefaults());
+      syncLookForm();
+      $("settings-msg").textContent = "Look de fábrica.";
+    });
+  }
   $("test-print").addEventListener("click", function () {
     saveCfg(readSettingsForm());
-    printTicket({ id: "SH-DEMO", guest: { name: "Prueba" }, pay: "mostrador", total: 1000, items: [{ name: "Cubano", qty: 1, note: "" }], service: "recoger" });
+    printTicket({ id: "SH-DEMO", guest: { name: "Prueba" }, allergy: "HUEVO", pay: "mostrador", total: 1000, items: [{ name: "Cubano", qty: 1, note: "" }], service: "recoger" });
   });
   $("serial-connect").addEventListener("click", function () {
     if (!("serial" in navigator)) return;
@@ -594,7 +729,7 @@
         serialPort = port;
         serialWriter = port.writable.getWriter();
         $("serial-status").textContent = "USB listo.";
-        paintPrintChip();
+        paintConfigBtn();
       });
     }).catch(function () {});
   });
@@ -669,6 +804,10 @@
     if (event.target === $("settings")) { saveCfg(readSettingsForm()); closeSettings(); }
   });
 
+  applyTheme();
+  paintConfigBtn();
+  paintHint();
+
   (function boot() {
     var pin = "";
     try {
@@ -682,14 +821,14 @@
     if (pin) {
       fetch("/api/orders", { headers: { "X-House-Pin": pin } }).then(function (res) {
         if (res.ok) unlockWithPin(pin, false);
-        else paintPrintChip();
+        else paintConfigBtn();
       }).catch(function () {
         var expected = String((window.SH && SH.settings && SH.settings().pin) || (SH.HOUSE && SH.HOUSE.pin) || "3799");
         if (pin === expected) unlockWithPin(pin, true);
-        else paintPrintChip();
+        else paintConfigBtn();
       });
       return;
     }
-    paintPrintChip();
+    paintConfigBtn();
   })();
 })();

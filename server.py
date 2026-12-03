@@ -28,6 +28,99 @@ STATUSES = {"nueva", "plancha", "carrito", "lista", "entregada", "recogida", "ca
 PAYS = {"efectivo", "tarjeta", "zelle", "mostrador"}
 CHAT_ROLES = {"boss", "crew"}
 CONSENT_VERSION = 1
+KB_SYNC_LOCK = threading.Lock()
+KB_LAST_SYNC = 0.0
+
+
+def _load_dotenv():
+    path = os.path.join(ROOT, ".env")
+    if not os.path.exists(path):
+        return
+    try:
+        with open(path, "r", encoding="utf-8-sig") as handle:
+            text = handle.read()
+    except OSError:
+        return
+    for line in text.splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        key = key.strip().lstrip("\ufeff")
+        val = val.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = val
+
+
+def _sync_agent_kb(force=False):
+    """Rebuild snack-kb.txt from house.js + live book prices; push to ElevenLabs when key exists."""
+    import subprocess
+    import sys
+    import time
+    import urllib.error
+    import urllib.request
+
+    global KB_LAST_SYNC
+    now = time.time()
+    with KB_SYNC_LOCK:
+        if not force and now - KB_LAST_SYNC < 8:
+            return {"ok": True, "skipped": "throttle"}
+        KB_LAST_SYNC = now
+
+    build = os.path.join(ROOT, "scripts", "build-kb.py")
+    if not os.path.exists(build):
+        return {"ok": False, "error": "build-kb missing"}
+    try:
+        proc = subprocess.run(
+            [sys.executable, build],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except Exception as err:
+        return {"ok": False, "error": str(err)[:200]}
+    if proc.returncode != 0:
+        return {"ok": False, "error": (proc.stderr or proc.stdout or "build failed")[:400]}
+
+    _load_dotenv()
+    key = (os.environ.get("ELEVENLABS_API_KEY") or os.environ.get("XI_API_KEY") or "").strip()
+    kb_path = os.path.join(ROOT, "assets", "snack-kb.txt")
+    if not key:
+        return {"ok": True, "built": True, "pushed": False, "reason": "no_elevenlabs_key"}
+    try:
+        with open(kb_path, "r", encoding="utf-8") as handle:
+            kb_text = handle.read()
+    except OSError as err:
+        return {"ok": False, "error": str(err)[:200]}
+
+    body = json.dumps({"name": "Snack Hunter menu", "content": kb_text}).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.elevenlabs.io/v1/convai/knowledge-base/2Xbcnh4HvInK2AzNDyCT",
+        data=body,
+        method="PATCH",
+        headers={
+            "xi-api-key": key,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as res:
+            res.read()
+            return {"ok": True, "built": True, "pushed": True, "status": res.status}
+    except urllib.error.HTTPError as err:
+        detail = err.read().decode("utf-8", errors="replace")[:300]
+        return {"ok": False, "built": True, "pushed": False, "error": "http %s %s" % (err.code, detail)}
+    except Exception as err:
+        return {"ok": False, "built": True, "pushed": False, "error": str(err)[:200]}
+
+
+def _secure_data_file(path):
+    try:
+        os.chmod(path, 0o600)
+    except OSError:
+        pass
 
 
 def _notify_orders():
@@ -263,6 +356,7 @@ class Handler(SimpleHTTPRequestHandler):
         with LOCK:
             self._write_book(clean)
         _notify_book()
+        threading.Thread(target=_sync_agent_kb, kwargs={"force": True}, daemon=True).start()
         self._json(200, {"prices": clean["prices"], "settings": self._public_settings(clean)})
 
     def do_POST(self):
@@ -275,6 +369,13 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == "/api/vault":
             self._post_vault()
+            return
+        if path == "/api/kb/sync":
+            if not self._pin_ok():
+                self._json(401, {"error": "clave"})
+                return
+            result = _sync_agent_kb(force=True)
+            self._json(200 if result.get("ok") else 500, result)
             return
         if path != "/api/orders":
             self.send_error(404)
@@ -698,6 +799,7 @@ class Handler(SimpleHTTPRequestHandler):
             "status": "nueva",
             "test": bool(order.get("test")),
             "purchaseId": str(order.get("purchaseId") or "")[:64],
+            "allergy": str(order.get("allergy") or "").strip().upper()[:160],
             "sub": num("sub", 500000),
             "fee": num("fee", 10000),
             "tax": num("tax", 100000),
@@ -737,11 +839,13 @@ class Handler(SimpleHTTPRequestHandler):
         os.makedirs(os.path.dirname(BOOK), exist_ok=True)
         with open(BOOK, "w", encoding="utf-8") as handle:
             json.dump(book, handle, ensure_ascii=False, indent=2)
+        _secure_data_file(BOOK)
 
     def _write(self, rows):
         os.makedirs(os.path.dirname(DATA), exist_ok=True)
         with open(DATA, "w", encoding="utf-8") as handle:
             json.dump(rows, handle, ensure_ascii=False, indent=2)
+        _secure_data_file(DATA)
 
     def _read_chat(self):
         if not os.path.exists(CHAT):

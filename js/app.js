@@ -169,6 +169,17 @@
         "</article>"
       );
     }).join("");
+    var allergyWrap = document.getElementById("cart-allergy");
+    if (allergyWrap) {
+      var allergyText = typeof SH.getAllergy === "function" ? SH.getAllergy() : "";
+      if (allergyText) {
+        allergyWrap.hidden = false;
+        allergyWrap.textContent = tr("ALÉRGICO A: ", "ALLERGIC TO: ", "ALLERGIQUE À : ") + allergyText;
+      } else {
+        allergyWrap.hidden = true;
+        allergyWrap.textContent = "";
+      }
+    }
     var bill = SH.totals(service);
     document.getElementById("sum-sub").textContent = SH.money(bill.sub);
     document.getElementById("sum-fee").textContent = SH.money(bill.fee);
@@ -345,6 +356,10 @@
     if (who) {
       document.getElementById("who-name").value = who.name || "";
       document.getElementById("who-phone").value = who.phone || "";
+    }
+    var allergyField = document.getElementById("who-allergy");
+    if (allergyField && typeof SH.getAllergy === "function") {
+      allergyField.value = SH.getAllergy() || allergyField.value || "";
     }
     var street = document.getElementById("check-street");
     if (street && drop && !street.value && drop.label && drop.label !== "Pin en el mapa" && drop.label !== "Pin on the map" && drop.label !== "Tu ubicación" && drop.label !== "Your location") {
@@ -583,6 +598,10 @@
     // Cash/card/zelle on arrival stay unpaid until caja marks them.
     var paidNow = pay === "mostrador";
     var purchaseId = typeof SH.newPurchaseId === "function" ? SH.newPurchaseId() : ("pi_sh_" + Date.now().toString(36));
+    var allergyField = document.getElementById("who-allergy");
+    var allergyRaw = allergyField ? allergyField.value : "";
+    if (typeof SH.setAllergy === "function" && allergyRaw) SH.setAllergy(allergyRaw);
+    var allergy = typeof SH.getAllergy === "function" ? SH.getAllergy() : (typeof SH.formatAllergy === "function" ? SH.formatAllergy(allergyRaw) : "");
     var order = {
       id: SH.newId(),
       purchaseId: purchaseId,
@@ -598,6 +617,7 @@
         email: (SH.profile() && SH.profile().email) || "",
         google: !!(SH.profile() && SH.profile().google)
       },
+      allergy: allergy,
       pay: pay,
       paid: paidNow,
       status: "nueva",
@@ -623,6 +643,7 @@
         : Promise.resolve({ skipped: true });
       return vaultPromise.then(function () {
         SH.clearCart();
+        if (typeof SH.clearAllergySession === "function") SH.clearAllergySession();
         renderCart();
         showTicket(ticket);
         paintMine();
@@ -670,6 +691,9 @@
         '<p class="ticket-id">' + (order.purchaseId || order.id) + "</p>" +
         (when ? '<p class="ticket-when">' + when + (order.purchaseId ? " · " + order.id : "") + "</p>" : "") +
         '<p class="ticket-guest">' + tr("A nombre de ", "Under ", "Au nom de ") + "<b>" + (order.guest && order.guest.name ? order.guest.name : "") + "</b></p>" +
+        (order.allergy
+          ? '<p class="ticket-allergy" role="status">' + tr("ALÉRGICO A: ", "ALLERGIC TO: ", "ALLERGIQUE À : ") + escapeHtml(order.allergy) + "</p>"
+          : "") +
         '<p class="ticket-route">' + (order.service === "carrito"
           ? tr("El carrito sale hacia ", "Cart headed to ", "Le chariot part vers ") + where + tr(". Unos ", ". About ", ". Environ ") + order.eta + tr(" min.", " min.", " min.")
           : tr("Recoges en la casa · ", "Pickup at the house · ", "Retrait à la maison · ") + where) + "</p>" +
@@ -1114,6 +1138,14 @@
     bindSuggest(document.getElementById("find-street"), document.getElementById("find-list"));
     bindSuggest(document.getElementById("check-street"), document.getElementById("check-list"));
     document.addEventListener("sh:cart", renderCart);
+    document.addEventListener("sh:allergy", renderCart);
+    var allergyInput = document.getElementById("who-allergy");
+    if (allergyInput) {
+      allergyInput.addEventListener("change", function () {
+        if (typeof SH.setAllergy === "function") SH.setAllergy(allergyInput.value || "no");
+        renderCart();
+      });
+    }
     document.addEventListener("sh:open-cart", function () {
       openDrawer("cart");
     });

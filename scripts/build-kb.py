@@ -28,11 +28,34 @@ GROUPS = js_to_json(take(r"var GROUPS = (\[[\s\S]*?\]);\n\n  var ABOUT"))
 ABOUT = js_to_json(take(r"var ABOUT = (\{[\s\S]*?\});\n\n  var EXTRAS"))
 BUILDS = js_to_json(take(r"var BUILDS = (\{[\s\S]*?\});\n\n  // Extra PARTS"))
 
+# Live caja overrides from data/book.json (when staff saved prices).
+book_path = root / "data" / "book.json"
+price_over = {}
+if book_path.exists():
+    try:
+        book = json.loads(book_path.read_text(encoding="utf-8"))
+        raw = book.get("prices") if isinstance(book, dict) else {}
+        if isinstance(raw, dict):
+            for key, value in raw.items():
+                if isinstance(key, str) and isinstance(value, (int, float)) and not isinstance(value, bool):
+                    cents = int(value)
+                    if 0 <= cents <= 100000:
+                        price_over[key] = cents
+    except Exception:
+        price_over = {}
+
+if price_over:
+    for item in MENU:
+        if item.get("id") in price_over:
+            item["cents"] = price_over[item["id"]]
+
 lines = [
     "Snack Hunter Cafeteria",
     "Address: 3799 NW 7th St, Miami FL 33126",
     "Phone: 786-290-5242",
-    "Golf cart delivery within 3 miles; farther = pickup at counter.",
+    "Golf cart delivery within 2.3 miles; farther = pickup at counter.",
+    "LIVE PRICES: Menu $ amounts below include caja overrides when staff saved the book. Never invent prices; prefer these numbers.",
+    "ALLERGIES: Ask ONCE per visit if the guest has any food allergy. If no → call set_guest_allergy with none=true (or allergy=no) and never ask again. If yes → ask what (product/ingredient we sell: huevo, maní, gluten/trigo, lácteos/queso, soya, tomate, cebolla, ajo, mostaza, pollo, lechón, jamón, bistec, aguacate…) then call set_guest_allergy. The page shows ALÉRGICO A: … in CAPS on the ticket — not a normal note.",
     "Hours: call first; hours change. Never invent hours.",
     "Payments: cash, card reader on arrival, Zelle (house confirms), counter.",
     "PRICES: Menu $ amounts are CARTA (before tax). Tax is added at checkout on the page. Never invent a total that skips tax; tell guest the menu price is before tax and the cart shows Carta + Tax + Total.",
@@ -87,11 +110,15 @@ for item in MENU:
 
 lines += [
     "",
-    "JUGOS (fresh juices, group=jugos): all $7.00. Extra fruit +$3.",
+    "JUGOS (fresh juices, group=jugos): Extra fruit +$3. Use MENU $ for each jugo id.",
     "Ids: jugo-pina, jugo-sandia, jugo-maracuya, jugo-mango, jugo-naranja, jugo-nz.",
     "BEBIDAS (bottled drinks, group=bebidas): bot-manzana, bot-guayaba, bot-cranberry, coco, malta-gr, malta-pe, agua, soda, botella-gr, botella-pe, jarritos, gatorade, monster, redbull, perrier.",
     "If asked about jugos or bebidas, answer from this list. Do not say you do not know when the item is listed.",
+    "",
+    "PRICE SYNC: When caja changes prices, this KB is rebuilt. Dynamic variable live_prices may also list current id=$ amounts during a call — trust live_prices if present.",
 ]
+if price_over:
+    lines.append("Active caja overrides: " + ", ".join("{0}=${1:.2f}".format(k, v / 100.0) for k, v in sorted(price_over.items())[:60]))
 
 out = root / "assets" / "snack-kb.txt"
 text = "\n".join(lines) + "\n"

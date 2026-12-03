@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,700;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/cocina.css?v=9">
+  <link rel="stylesheet" href="css/cocina.css?v=10">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -42,8 +42,10 @@
       </div>
       <span id="clock" class="clock"></span>
       <span id="link-chip" class="link-chip" title="Puente con caja"><span class="link-dot" aria-hidden="true"></span><span id="link-label">Puente…</span></span>
-      <button id="print-chip" class="print-chip" type="button"><span class="dot" id="print-dot"></span><span id="print-label">Impresora</span></button>
-      <button id="settings-btn" class="ghost-btn" type="button">Impresoras</button>
+      <button id="config-btn" class="config-btn" type="button" title="Configuración" aria-label="Configuración">
+        <span class="config-dot" id="config-dot" aria-hidden="true"></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.1 3.1-.9-.5.2-1.1 1.1-1.6-1.6-1.6-1.6 1.1-1.1.2-.5-.9A7.7 7.7 0 0 0 13 5.3V4h-2v1.3a7.7 7.7 0 0 0-2.1.6l-.5.9-1.1-.2-1.6-1.1-1.6 1.6 1.1 1.6.2 1.1-.9.5A7.7 7.7 0 0 0 3.3 11H2v2h1.3a7.7 7.7 0 0 0 .6 2.1l.9.5-.2 1.1-1.1 1.6 1.6 1.6 1.6-1.1 1.1-.2.5.9c.65.27 1.35.46 2.1.56V20h2v-1.3c.75-.1 1.45-.29 2.1-.56l.5-.9 1.1.2 1.6 1.1 1.6-1.6-1.1-1.6-.2-1.1.9-.5c.27-.65.46-1.35.56-2.1H22v-2h-1.3c-.1-.75-.29-1.45-.56-2.1z"/></svg>
+      </button>
       <button id="chat-toggle" class="ghost-btn" type="button">Chat</button>
       <button id="out" class="ghost-btn" type="button">Cerrar</button>
     </header>
@@ -53,6 +55,7 @@
         <p class="flash-kicker">Pedido nuevo</p>
         <h2 id="flash-name"></h2>
         <p id="flash-meta" class="flash-meta"></p>
+        <p id="flash-allergy" class="allergy-banner" hidden></p>
         <ol id="flash-items" class="flash-items"></ol>
         <p id="flash-total" class="flash-total"></p>
       </div>
@@ -83,7 +86,7 @@
       <section class="rail-wrap">
         <div class="rail-head">
           <p class="kicker">Cola de plancha</p>
-          <p id="print-hint" class="print-hint"></p>
+          <p id="print-hint" class="print-hint" hidden></p>
         </div>
         <div id="rail" class="rail" aria-live="polite"></div>
         <p id="empty" class="empty">Cuando un pedido llega pagado, brilla tres segundos y queda aquí para Preparar → Listo.</p>
@@ -110,51 +113,102 @@
     <div class="settings-sheet">
       <header class="settings-head">
         <div>
-          <p class="kicker">Comandas</p>
-          <h2>Impresora de cocina</h2>
+          <p class="kicker">Kitchen Crew</p>
+          <h2>Configuración</h2>
         </div>
         <button id="settings-close" class="ghost-btn" type="button">Listo</button>
       </header>
-      <p class="settings-lede">Solo impresión. Los estados del pedido los mueve la caja.</p>
-      <fieldset class="tech-grid" id="tech-grid">
-        <legend>Tecnología</legend>
-        <label class="tech-card"><input type="radio" name="tech" value="browser" checked><span class="tech-title">Sistema / diálogo</span><span class="tech-desc">Windows o macOS eligen la tiquetadora.</span></label>
-        <label class="tech-card"><input type="radio" name="tech" value="network"><span class="tech-title">Térmica de red · ESC/POS</span><span class="tech-desc">IP puerto 9100.</span></label>
-        <label class="tech-card"><input type="radio" name="tech" value="serial"><span class="tech-title">USB · Web Serial</span><span class="tech-desc">Chrome/Edge por cable.</span></label>
-        <label class="tech-card"><input type="radio" name="tech" value="none"><span class="tech-title">Solo pantalla</span><span class="tech-desc">Sin auto-print.</span></label>
-      </fieldset>
-      <div class="settings-grid">
-        <label>Ancho<select id="paper-width"><option value="58">58 mm</option><option value="80" selected>80 mm</option></select></label>
-        <label>Copias<input id="copies" type="number" min="1" max="5" value="1"></label>
-        <label class="check-row"><input id="auto-print" type="checkbox" checked> Imprimir al llegar</label>
-        <label class="check-row"><input id="auto-cut" type="checkbox" checked> Corte (térmicas)</label>
-        <label class="check-row"><input id="beep" type="checkbox"> Beep</label>
+      <div class="settings-tabs" role="tablist">
+        <button type="button" class="settings-tab is-on" data-tab="print" role="tab" aria-selected="true">Impresora</button>
+        <button type="button" class="settings-tab" data-tab="look" role="tab" aria-selected="false">Apariencia</button>
       </div>
-      <div id="network-fields" class="network-fields" hidden>
-        <h3>Red</h3>
+
+      <div id="tab-print" class="settings-pane" role="tabpanel">
+        <p class="settings-lede">Una vez lista, queda detrás de este botón. La cola se queda limpia.</p>
+        <fieldset class="tech-grid" id="tech-grid">
+          <legend>Tecnología</legend>
+          <label class="tech-card"><input type="radio" name="tech" value="browser" checked><span class="tech-title">Sistema / diálogo</span><span class="tech-desc">Windows o macOS eligen la tiquetadora.</span></label>
+          <label class="tech-card"><input type="radio" name="tech" value="network"><span class="tech-title">Térmica de red · ESC/POS</span><span class="tech-desc">IP puerto 9100.</span></label>
+          <label class="tech-card"><input type="radio" name="tech" value="serial"><span class="tech-title">USB · Web Serial</span><span class="tech-desc">Chrome/Edge por cable.</span></label>
+          <label class="tech-card"><input type="radio" name="tech" value="none"><span class="tech-title">Solo pantalla</span><span class="tech-desc">Sin auto-print.</span></label>
+        </fieldset>
         <div class="settings-grid">
-          <label>Host / IP<input id="net-host" placeholder="192.168.1.50"></label>
-          <label>Puerto<input id="net-port" type="number" value="9100"></label>
+          <label>Ancho<select id="paper-width"><option value="58">58 mm</option><option value="80" selected>80 mm</option></select></label>
+          <label>Copias<input id="copies" type="number" min="1" max="5" value="1"></label>
+          <label class="check-row"><input id="auto-print" type="checkbox" checked> Imprimir al llegar</label>
+          <label class="check-row"><input id="auto-cut" type="checkbox" checked> Corte (térmicas)</label>
+          <label class="check-row"><input id="beep" type="checkbox"> Beep</label>
+        </div>
+        <div id="network-fields" class="network-fields" hidden>
+          <h3>Red</h3>
+          <div class="settings-grid">
+            <label>Host / IP<input id="net-host" placeholder="192.168.1.50"></label>
+            <label>Puerto<input id="net-port" type="number" value="9100"></label>
+          </div>
+        </div>
+        <div id="serial-fields" class="network-fields" hidden>
+          <h3>USB</h3>
+          <div class="settings-grid">
+            <label>Baud<select id="baud"><option value="9600" selected>9600</option><option value="115200">115200</option></select></label>
+            <button id="serial-connect" type="button">Conectar USB</button>
+          </div>
+          <p id="serial-status" class="fine"></p>
+        </div>
+        <div class="settings-actions">
+          <button id="save-print" type="button">Guardar impresora</button>
+          <button id="test-print" class="ghost-btn" type="button">Probar</button>
         </div>
       </div>
-      <div id="serial-fields" class="network-fields" hidden>
-        <h3>USB</h3>
-        <div class="settings-grid">
-          <label>Baud<select id="baud"><option value="9600" selected>9600</option><option value="115200">115200</option></select></label>
-          <button id="serial-connect" type="button">Conectar USB</button>
+
+      <div id="tab-look" class="settings-pane" role="tabpanel" hidden>
+        <p class="settings-lede">Skins, colores y tamaño de texto de esta ventana. Solo en este aparato.</p>
+        <p class="skin-label">Skin</p>
+        <div class="skin-grid" id="skin-grid">
+          <button type="button" class="skin-card" data-skin="ember" title="Ember"><span class="swatch" style="--a:#e8913a;--b:#100e0c"></span><b>Ember</b></button>
+          <button type="button" class="skin-card" data-skin="sage" title="Sage"><span class="swatch" style="--a:#4f8f62;--b:#0c1210"></span><b>Sage</b></button>
+          <button type="button" class="skin-card" data-skin="midnight" title="Midnight"><span class="swatch" style="--a:#6ea8ff;--b:#070b14"></span><b>Midnight</b></button>
+          <button type="button" class="skin-card" data-skin="mustard" title="Mustard"><span class="swatch" style="--a:#d4a017;--b:#14110a"></span><b>Mustard</b></button>
+          <button type="button" class="skin-card" data-skin="paper" title="Paper"><span class="swatch" style="--a:#c45c2a;--b:#f4efe6"></span><b>Paper</b></button>
         </div>
-        <p id="serial-status" class="fine"></p>
+        <div class="settings-grid look-grid">
+          <label>Texto
+            <select id="text-scale">
+              <option value="0.9">Compacto</option>
+              <option value="1" selected>Normal</option>
+              <option value="1.12">Grande</option>
+              <option value="1.25">Extra</option>
+            </select>
+          </label>
+          <label>Esquinas
+            <select id="radius-scale">
+              <option value="0.7">Rectas</option>
+              <option value="1" selected>Suaves</option>
+              <option value="1.35">Redondas</option>
+            </select>
+          </label>
+          <label>Acento
+            <input id="accent-color" type="color" value="#e8913a">
+          </label>
+          <label>Densidad tickets
+            <select id="ticket-density">
+              <option value="cozy">Cómoda</option>
+              <option value="tight">Apretada</option>
+              <option value="roomy">Espaciosa</option>
+            </select>
+          </label>
+        </div>
+        <div class="settings-actions">
+          <button id="save-look" type="button">Aplicar look</button>
+          <button id="reset-look" class="ghost-btn" type="button">Reset</button>
+        </div>
       </div>
-      <div class="settings-actions">
-        <button id="save-print" type="button">Guardar</button>
-        <button id="test-print" class="ghost-btn" type="button">Probar</button>
-      </div>
+
       <p id="settings-msg" class="settings-msg"></p>
     </div>
   </aside>
 
   <iframe id="print-frame" class="print-frame" title="ticket"></iframe>
-  <script src="js/house.js?v=35"></script>
-  <script src="js/cocina.js?v=11"></script>
+  <script src="js/house.js?v=36"></script>
+  <script src="js/cocina.js?v=12"></script>
 </body>
 </html>
