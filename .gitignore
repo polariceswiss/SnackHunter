@@ -1,6 +1,9 @@
 __pycache__/
 *.pyc
 .env
+.env.*
 data/orders.json
 data/book.json
+data/chat.json
+_kb_payload.txt
 grok_logs.csv

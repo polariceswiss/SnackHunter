@@ -18,7 +18,24 @@
     return [];
   }
 
+  function googleBlocked() {
+    if (!window.SH || typeof SH.requireGoogle !== "function") return false;
+    var cfg = typeof SH.settings === "function" ? SH.settings() : {};
+    var client = (cfg.googleClientId || (SH.HOUSE && SH.HOUSE.googleClientId) || "").trim();
+    if (!client) return false;
+    if (SH.requireGoogle()) return false;
+    document.dispatchEvent(new CustomEvent("sh:need-google"));
+    return true;
+  }
+
   function openCartWithItems(parameters) {
+    if (googleBlocked()) {
+      return JSON.stringify({
+        ok: false,
+        need_google: true,
+        message: "Guest must sign in with Google on the page before cart tools. Ask them to tap Continue with Google, then retry."
+      });
+    }
     var items = parseItems(parameters && (parameters.items || parameters));
     if (!window.SH || typeof SH.stageItems !== "function") {
       return JSON.stringify({
@@ -53,6 +70,13 @@
   }
 
   function writeSpokenParts(parameters) {
+    if (googleBlocked()) {
+      return JSON.stringify({
+        ok: false,
+        need_google: true,
+        message: "Guest must sign in with Google before writing items to the cart. Ask them to sign in on the page."
+      });
+    }
     var raw = parameters || {};
     if (!window.SH || typeof SH.syncSpoken !== "function") {
       return JSON.stringify({ ok: false, error: "Cart bridge not ready." });

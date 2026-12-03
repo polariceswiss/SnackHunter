@@ -3,22 +3,26 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>La caja — Snack Hunter Cafeteria</title>
+  <title>The Big Boss — Snack Hunter</title>
   <meta name="robots" content="noindex">
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=2">
+  <link rel="stylesheet" href="css/caja.css?v=5">
 </head>
 <body>
   <main id="lock">
-    <p class="kicker">Snack Hunter Cafeteria</p>
+    <p class="kicker">The Big Boss</p>
     <h1>La caja</h1>
+    <p class="lock-lede">Controla pedidos, precios y la cocina. No aparece en la carta pública.</p>
     <form id="pin-form">
       <label>Clave de la casa
-        <input id="pin" inputmode="numeric" autocomplete="off" maxlength="8" autofocus>
+        <span class="pin-wrap">
+          <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" maxlength="8" autofocus>
+          <button id="pin-eye" class="pin-eye" type="button" aria-label="Mostrar clave">👁</button>
+        </span>
       </label>
       <button type="submit">Abrir</button>
       <p id="pin-error"></p>
@@ -27,50 +31,100 @@
 
   <div id="desk" hidden>
     <header>
-      <a href="index.html">La carta</a>
-      <a href="cocina.html">Cocina</a>
-      <strong>La caja</strong>
+      <strong>The Big Boss</strong>
+      <a id="open-cocina" href="cocina.html" target="_blank" rel="noopener">Abrir Kitchen Crew</a>
+      <button id="chat-toggle" type="button">Chat</button>
       <button id="out" type="button">Cerrar</button>
     </header>
-    <section class="board">
-      <div>
-        <p class="kicker">Pedidos vivos</p>
-        <h2>Lo que está en la plancha.</h2>
-        <div id="orders"></div>
+
+    <div class="desk-layout">
+      <div class="desk-main">
+        <section class="board">
+          <div>
+            <p class="kicker">Pedidos vivos</p>
+            <h2>Lo que está en la plancha.</h2>
+            <div id="orders"></div>
+          </div>
+          <div class="map-wrap" id="caja-map"></div>
+        </section>
+        <section class="history ledger">
+          <div class="ledger-head">
+            <p class="kicker">Historial</p>
+            <h2>Compras realizadas.</h2>
+            <div id="ledger-tabs" class="ledger-tabs" role="tablist" aria-label="Periodo"></div>
+          </div>
+          <div class="ledger-table-wrap">
+            <table class="ledger-table" id="ledger-table">
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Pedido</th>
+                  <th>Cliente</th>
+                  <th>Detalle</th>
+                  <th>Estado</th>
+                  <th class="num">Monto</th>
+                </tr>
+              </thead>
+              <tbody id="ledger-body"></tbody>
+              <tfoot>
+                <tr>
+                  <td colspan="5" id="ledger-foot-label">Total del periodo</td>
+                  <td class="num" id="ledger-total">$0.00</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+          <div id="history" class="history-cards" hidden></div>
+        </section>
+        <section class="book">
+          <div>
+            <p class="kicker">El libro</p>
+            <h2>Precios de salida.</h2>
+            <p class="note">Lo que guardes aquí es lo que ve quien pide.</p>
+            <div id="prices"></div>
+            <button id="save-prices" type="button">Guardar la carta</button>
+          </div>
+          <form id="house-form">
+            <p class="kicker">La casa</p>
+            <label class="check"><input id="delivery" type="checkbox"> El carrito sale hoy</label>
+            <label>Cargo del carrito, dólares <input id="fee" inputmode="decimal"></label>
+            <label>Tax, por ciento <input id="tax" inputmode="decimal"></label>
+            <label>Zelle <input id="zelle" placeholder="Vacío hasta que lo pongas"></label>
+            <label>Google Client ID (login pedidos)
+              <input id="google-client" placeholder="xxx.apps.googleusercontent.com" autocomplete="off">
+            </label>
+            <label>Clave de la caja (solo aquí)
+              <span class="pin-wrap">
+                <input id="new-pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+                <button id="new-pin-eye" class="pin-eye" type="button" aria-label="Mostrar clave">👁</button>
+              </span>
+            </label>
+            <button type="submit">Guardar la casa</button>
+            <p id="house-note"></p>
+          </form>
+        </section>
       </div>
-      <div class="map-wrap" id="caja-map"></div>
-    </section>
-    <section class="history">
-      <div>
-        <p class="kicker">Historial</p>
-        <h2>Lo que ya salió.</h2>
-        <div id="history"></div>
-      </div>
-    </section>
-    <section class="book">
-      <div>
-        <p class="kicker">El libro</p>
-        <h2>Precios de salida.</h2>
-        <p class="note">La carta impresa no traía precios. Estos son el punto de partida. Lo que guardes aquí es lo que ve el que pide.</p>
-        <div id="prices"></div>
-        <button id="save-prices" type="button">Guardar la carta</button>
-      </div>
-      <form id="house-form">
-        <p class="kicker">La casa</p>
-        <label class="check"><input id="delivery" type="checkbox"> El carrito sale hoy</label>
-        <label>Cargo del carrito, dólares <input id="fee" inputmode="decimal"></label>
-        <label>Tax, por ciento <input id="tax" inputmode="decimal"></label>
-        <label>Zelle <input id="zelle" placeholder="Vacío hasta que lo pongas"></label>
-        <label>Clave de la caja <input id="new-pin" inputmode="numeric"></label>
-        <button type="submit">Guardar la casa</button>
-        <p id="house-note"></p>
-      </form>
-    </section>
+
+      <aside id="chat" class="chat-panel" hidden>
+        <header class="chat-head">
+          <div>
+            <p class="kicker">Línea interna</p>
+            <h2>The Big Boss</h2>
+          </div>
+          <button id="chat-close" type="button">Cerrar</button>
+        </header>
+        <div id="chat-log" class="chat-log"></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-text" maxlength="500" placeholder="Mensaje a Kitchen Crew…" autocomplete="off">
+          <button type="submit">Enviar</button>
+        </form>
+      </aside>
+    </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=23"></script>
-  <script src="js/caja.js?v=5"></script>
+  <script src="js/house.js?v=26"></script>
+  <script src="js/caja.js?v=11"></script>
 </body>
 </html>

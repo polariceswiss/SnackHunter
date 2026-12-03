@@ -15,10 +15,62 @@ from urllib.parse import parse_qs, urlparse
 ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data", "orders.json")
 BOOK = os.path.join(ROOT, "data", "book.json")
+CHAT = os.path.join(ROOT, "data", "chat.json")
 LOCK = threading.Lock()
 DEFAULT_PIN = "3799"
 STATUSES = {"nueva", "plancha", "carrito", "lista", "entregada", "recogida", "cancelada"}
 PAYS = {"efectivo", "tarjeta", "zelle", "mostrador"}
+CHAT_ROLES = {"boss", "crew"}
+
+
+def _load_dotenv():
+    path = os.path.join(ROOT, ".env")
+    if not os.path.exists(path):
+        return
+    with open(path, "r", encoding="utf-8-sig") as handle:
+        for line in handle:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip().lstrip("\ufeff")
+            val = val.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = val
+
+
+def _google_client_id_from_desktop():
+    """Read Client ID already saved on the Desktop (google.txt). Never the secret."""
+    desktop = os.path.join(os.path.expanduser("~"), "Desktop", "google.txt")
+    onedrive = os.path.join(os.path.expanduser("~"), "OneDrive", "Desktop", "google.txt")
+    for path in (onedrive, desktop):
+        if not os.path.exists(path):
+            continue
+        try:
+            with open(path, "r", encoding="utf-8-sig") as handle:
+                for raw in handle:
+                    line = raw.strip()
+                    if ".apps.googleusercontent.com" in line and not line.upper().startswith("GOCSPX"):
+                        return line[:200]
+        except OSError:
+            continue
+    return ""
+
+
+def _google_client_id():
+    """Public OAuth Client ID only. Secret stays on Desktop / never served."""
+    env = (os.environ.get("GOOGLE_CLIENT_ID") or "").strip()
+    if env and ".apps.googleusercontent.com" in env:
+        return env[:200]
+    return _google_client_id_from_desktop()
+
+
+_load_dotenv()
+# Prefer already-saved Desktop credentials when .env has no Client ID yet.
+if not (os.environ.get("GOOGLE_CLIENT_ID") or "").strip():
+    desk = _google_client_id_from_desktop()
+    if desk:
+        os.environ["GOOGLE_CLIENT_ID"] = desk
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -38,6 +90,13 @@ class Handler(SimpleHTTPRequestHandler):
                 return
             with LOCK:
                 self._json(200, self._read())
+            return
+        if path == "/api/chat":
+            if not self._pin_ok():
+                self._json(401, {"error": "clave"})
+                return
+            with LOCK:
+                self._json(200, self._read_chat())
             return
         if path == "/api/book":
             self._json(200, {"prices": self._book().get("prices") or {}, "settings": self._public_settings()})
@@ -79,6 +138,9 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/print":
             self._print_raw()
             return
+        if path == "/api/chat":
+            self._post_chat()
+            return
         if path != "/api/orders":
             self.send_error(404)
             return
@@ -91,6 +153,32 @@ class Handler(SimpleHTTPRequestHandler):
             rows.insert(0, order)
             self._write(rows[:200])
         self._json(200, order)
+
+    def _post_chat(self):
+        if not self._pin_ok():
+            self._json(401, {"error": "clave"})
+            return
+        body = self._body()
+        if not isinstance(body, dict):
+            self._json(400, {"error": "mal"})
+            return
+        role = str(body.get("role") or "")
+        text = str(body.get("text") or "").strip()[:500]
+        if role not in CHAT_ROLES or len(text) < 1:
+            self._json(400, {"error": "mal"})
+            return
+        msg = {
+            "id": "msg-" + os.urandom(6).hex(),
+            "role": role,
+            "name": "The Big Boss" if role == "boss" else "Kitchen Crew",
+            "text": text,
+            "created": str(body.get("created") or "")[:40] or __import__("datetime").datetime.utcnow().isoformat() + "Z",
+        }
+        with LOCK:
+            rows = self._read_chat()
+            rows.append(msg)
+            self._write_chat(rows[-200:])
+        self._json(200, msg)
 
     def _print_raw(self):
         """Send ESC/POS bytes to a kitchen ticket printer on the LAN (raw :9100)."""
@@ -218,11 +306,16 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _public_settings(self, book=None):
         settings = (book or self._book()).get("settings") or {}
+        google = str(settings.get("googleClientId") or "").strip()[:200]
+        if not google or ".apps.googleusercontent.com" not in google:
+            google = _google_client_id()
         return {
             "delivery": settings.get("delivery") is not False,
             "fee": settings.get("fee") if isinstance(settings.get("fee"), int) else 250,
             "tax": settings.get("tax") if isinstance(settings.get("tax"), (int, float)) else 0.07,
             "zelle": str(settings.get("zelle") or ""),
+            "googleClientId": google,
+            "googleFromHouse": bool(google),
         }
 
     def _prices(self, raw):
@@ -247,12 +340,16 @@ class Handler(SimpleHTTPRequestHandler):
         pin = str(raw.get("pin") or DEFAULT_PIN).strip()
         if not pin or len(pin) > 8:
             pin = DEFAULT_PIN
+        google = str(raw.get("googleClientId") or "").strip()[:200]
+        if not google or ".apps.googleusercontent.com" not in google:
+            google = _google_client_id()
         return {
             "delivery": raw.get("delivery") is not False,
             "fee": int(fee) if isinstance(fee, (int, float)) and not isinstance(fee, bool) and 0 <= int(fee) <= 10000 else 250,
             "tax": float(tax) if isinstance(tax, (int, float)) and not isinstance(tax, bool) and 0 <= float(tax) <= 0.3 else 0.07,
             "zelle": str(raw.get("zelle") or "")[:80],
             "pin": pin,
+            "googleClientId": google,
         }
 
     def _clean_order(self, order):
@@ -344,6 +441,21 @@ class Handler(SimpleHTTPRequestHandler):
     def _write(self, rows):
         os.makedirs(os.path.dirname(DATA), exist_ok=True)
         with open(DATA, "w", encoding="utf-8") as handle:
+            json.dump(rows, handle, ensure_ascii=False, indent=2)
+
+    def _read_chat(self):
+        if not os.path.exists(CHAT):
+            return []
+        with open(CHAT, "r", encoding="utf-8") as handle:
+            try:
+                data = json.load(handle)
+            except json.JSONDecodeError:
+                return []
+        return data if isinstance(data, list) else []
+
+    def _write_chat(self, rows):
+        os.makedirs(os.path.dirname(CHAT), exist_ok=True)
+        with open(CHAT, "w", encoding="utf-8") as handle:
             json.dump(rows, handle, ensure_ascii=False, indent=2)
 
     def _json(self, code, payload):

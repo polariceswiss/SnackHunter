@@ -60,6 +60,10 @@
     });
     root.querySelectorAll("[data-add]").forEach(function (btn) {
       btn.addEventListener("click", function () {
+        if (needsGoogleGate()) {
+          demandGoogle();
+          return;
+        }
         SH.addLine(btn.getAttribute("data-add"));
         btn.textContent = tr("Añadido", "Added", "Ajouté");
         setTimeout(function () { btn.textContent = tr("Añadir", "Add", "Ajouter"); }, 700);
@@ -184,7 +188,33 @@
     paintPay();
   }
 
+  function googleClientId() {
+    return (SH.settings().googleClientId || HOUSE.googleClientId || "").trim();
+  }
+
+  function needsGoogleGate() {
+    return !!googleClientId() && !SH.requireGoogle();
+  }
+
+  function demandGoogle(reason) {
+    openAccount();
+    var note = document.getElementById("google-note");
+    if (note) {
+      note.hidden = false;
+      note.textContent = reason || tr(
+        "Para pedir, entra con Google. Tus credenciales van directo a Google — esta casa no guarda tu contraseña.",
+        "To order, sign in with Google. Your credentials go to Google — this house never stores your password.",
+        "Pour commander, connecte-toi avec Google. Tes identifiants vont chez Google — cette maison ne garde pas ton mot de passe."
+      );
+    }
+    mountGoogle();
+  }
+
   function openDrawer(view) {
+    if (needsGoogleGate() && (view === "cart" || view === "check" || !view)) {
+      demandGoogle();
+      return;
+    }
     document.getElementById("scrim").hidden = false;
     var drawer = document.getElementById("drawer");
     drawer.hidden = false;
@@ -389,6 +419,15 @@
   }
 
   function placeOrder() {
+    if (needsGoogleGate()) {
+      document.getElementById("check-error").textContent = tr(
+        "Entra con Google antes de mandar el pedido.",
+        "Sign in with Google before placing the order.",
+        "Connecte-toi avec Google avant d'envoyer la commande."
+      );
+      demandGoogle();
+      return;
+    }
     var name = document.getElementById("who-name").value.trim();
     var phone = document.getElementById("who-phone").value.trim();
     if (name.length < 2 || phone.length < 7) {
@@ -441,7 +480,12 @@
       drop: service === "carrito" ? { label: drop.label, lat: drop.lat, lng: drop.lng, door: doorValue() } : null,
       miles: service === "carrito" && drop ? Number(SH.milesBetween(HOUSE.lat, HOUSE.lng, drop.lat, drop.lng).toFixed(2)) : 0,
       eta: service === "carrito" && drop ? SH.eta(SH.milesBetween(HOUSE.lat, HOUSE.lng, drop.lat, drop.lng)) : SH.HOUSE.prepMin,
-      guest: { name: name, phone: phone },
+      guest: {
+        name: name,
+        phone: phone,
+        email: (SH.profile() && SH.profile().email) || "",
+        google: !!(SH.profile() && SH.profile().google)
+      },
       pay: pay,
       paid: paidNow,
       status: "nueva",
@@ -521,10 +565,10 @@
       return;
     }
     map = Leaflet.map(box, { zoomControl: true, scrollWheelZoom: true }).setView([HOUSE.lat, HOUSE.lng], 13);
-    Leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap",
-      maxZoom: 19
-    }).addTo(map);
+    Leaflet.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      { attribution: "Tiles &copy; Esri", maxZoom: 16 }
+    ).addTo(map);
     var circle = Leaflet.circle([HOUSE.lat, HOUSE.lng], {
       radius: HOUSE.radiusMi * 1609.344,
       color: "#8a5a12",
@@ -573,46 +617,144 @@
     }
   }
 
+  var googleMountTries = 0;
+
+  function applyGoogleProfile(data) {
+    if (!data || !data.email) throw new Error("no email");
+    var prev = SH.profile() || {};
+    SH.saveProfile({
+      name: data.name || data.email,
+      email: data.email,
+      phone: prev.phone || "",
+      google: true,
+      picture: data.picture || ""
+    });
+    paintAccount();
+    renderCart();
+  }
+
   function mountGoogle() {
     var slot = document.getElementById("google-slot");
     if (!slot) return;
-    if (!HOUSE.googleClientId || !window.google || !google.accounts) {
-      slot.innerHTML = '<button class="google-btn" type="button" id="google-soon">' + tr("Continuar con Google", "Continue with Google", "Continuer avec Google") + "</button>";
-      document.getElementById("google-soon").addEventListener("click", function () {
-        document.getElementById("google-note").hidden = false;
+    var clientId = googleClientId();
+    var who = SH.profile();
+
+    // Already signed in this browser — stay connected, no re-paste.
+    if (who && who.google && who.email) {
+      slot.innerHTML = '<p class="google-connected">' +
+        tr("Conectado con Google", "Connected with Google", "Connecté avec Google") +
+        " · " + who.email +
+        ' <button type="button" class="google-btn" id="google-switch">' +
+        tr("Cambiar cuenta", "Switch account", "Changer de compte") +
+        "</button></p>";
+      var swap = document.getElementById("google-switch");
+      if (swap) swap.addEventListener("click", function () {
+        try { SH.saveProfile({ name: "", email: "", phone: who.phone || "", google: false }); } catch (e) {}
+        paintAccount();
+        mountGoogle();
       });
       return;
     }
+
+    if (!clientId) {
+      slot.innerHTML = '<button class="google-btn" type="button" id="google-soon">' + tr("Continuar con Google", "Continue with Google", "Continuer avec Google") + "</button>";
+      document.getElementById("google-soon").addEventListener("click", function () {
+        var note = document.getElementById("google-note");
+        note.hidden = false;
+        note.textContent = tr(
+          "La casa aún no tiene Client ID. Reinicia server.py — lee Desktop/google.txt solo.",
+          "The house has no Client ID yet. Restart server.py — it reads Desktop/google.txt only.",
+          "La maison n'a pas encore de Client ID. Relance server.py — il lit Desktop/google.txt."
+        );
+        SH.pullBook().then(function () { mountGoogle(); });
+      });
+      return;
+    }
+
+    if (!window.google || !google.accounts || !google.accounts.id) {
+      if (googleMountTries < 40) {
+        googleMountTries += 1;
+        setTimeout(mountGoogle, 250);
+      }
+      slot.innerHTML = '<button class="google-btn" type="button" id="google-soon">' + tr("Continuar con Google", "Continue with Google", "Continuer avec Google") + "</button>";
+      var soon = document.getElementById("google-soon");
+      if (soon) soon.addEventListener("click", function () {
+        var note = document.getElementById("google-note");
+        note.hidden = false;
+        note.textContent = tr("Espera un segundo a que cargue Google…", "Wait a second for Google to load…", "Attends une seconde que Google charge…");
+        mountGoogle();
+      });
+      return;
+    }
+
+    googleMountTries = 0;
+    slot.innerHTML = "";
+    var returning = !!(who && who.email);
     google.accounts.id.initialize({
-      client_id: HOUSE.googleClientId,
+      client_id: clientId,
+      auto_select: returning,
+      cancel_on_tap_outside: true,
       callback: function (resp) {
-        var part = resp.credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-        var json = decodeURIComponent(Array.prototype.map.call(atob(part), function (c) {
-          return "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2);
-        }).join(""));
-        var data = JSON.parse(json);
-        var prev = SH.profile() || {};
-        SH.saveProfile({ name: data.name || "", email: data.email || "", phone: prev.phone || "", google: true });
-        closeDrawer();
-        paintAccount();
+        try {
+          var part = resp.credential.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+          var json = decodeURIComponent(Array.prototype.map.call(atob(part), function (c) {
+            return "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2);
+          }).join(""));
+          applyGoogleProfile(JSON.parse(json));
+          closeDrawer();
+        } catch (err) {
+          var note = document.getElementById("google-note");
+          if (note) {
+            note.hidden = false;
+            note.textContent = tr(
+              "No se pudo abrir la sesión guardada. Elige la cuenta otra vez en el botón.",
+              "Could not open the saved session. Pick the account again on the button.",
+              "Impossible d'ouvrir la session enregistrée. Choisis le compte sur le bouton."
+            );
+          }
+        }
       }
     });
-    google.accounts.id.renderButton(slot, { theme: "filled_black", size: "large", shape: "pill", text: "continue_with", width: 320 });
+    google.accounts.id.renderButton(slot, {
+      theme: "filled_black",
+      size: "large",
+      shape: "pill",
+      text: "continue_with",
+      width: 320
+    });
+    // One Tap / silent reconnect when Google already knows this browser.
+    try {
+      google.accounts.id.prompt(function (notification) {
+        if (!notification) return;
+        if (notification.isNotDisplayed && notification.isNotDisplayed() ||
+            notification.isSkippedMoment && notification.isSkippedMoment()) {
+          // Fall back to the rendered button — already on screen.
+        }
+      });
+    } catch (e) {}
   }
 
   function paintAccount() {
     var who = SH.profile();
     var node = document.getElementById("account-state");
-    var label = who && who.name ? who.name.split(" ")[0] : tr("Entrar", "Sign in", "Entrer");
+    var label = who && who.google ? who.name.split(" ")[0] : tr("Entrar", "Sign in", "Entrer");
     document.querySelectorAll("[data-account]").forEach(function (btn) {
       var dockLabel = btn.querySelector(".dock-label");
-      if (dockLabel) dockLabel.textContent = who && who.name ? who.name.split(" ")[0] : tr("Yo", "Me", "Moi");
+      if (dockLabel) dockLabel.textContent = who && who.google ? who.name.split(" ")[0] : tr("Yo", "Me", "Moi");
       else btn.textContent = label;
     });
     if (!node) return;
-    node.textContent = who && who.name
-      ? tr("Estás como ", "You're in as ", "Tu es ") + who.name + (who.email ? " · " + who.email : "") + "."
-      : tr("Todavía sin nombre. El teléfono basta.", "No name yet. The phone is enough.", "Pas encore de nom. Le téléphone suffit.");
+    if (who && who.google) {
+      node.textContent = tr("Sesión Google: ", "Google session: ", "Session Google : ") + who.name + (who.email ? " · " + who.email : "") + ".";
+    } else if (googleClientId()) {
+      node.textContent = tr(
+        "Para pedir, elige tu cuenta Google. No guardamos tu clave — solo el nombre y el correo que Google confirma.",
+        "To order, pick your Google account. We never store your password — only the name and email Google confirms.",
+        "Pour commander, choisis ton compte Google. On ne garde pas ton mot de passe — seulement le nom et l'e-mail confirmés par Google."
+      );
+    } else {
+      node.textContent = tr("Todavía sin nombre. El teléfono basta.", "No name yet. The phone is enough.", "Pas encore de nom. Le téléphone suffit.");
+    }
   }
 
   function openAccount() {
@@ -696,7 +838,15 @@
       var phone = document.getElementById("acc-phone").value.trim();
       if (name.length < 2) return;
       var prev = SH.profile() || {};
-      SH.saveProfile({ name: name, phone: phone, email: prev.email || "", google: prev.google || false });
+      if (googleClientId() && !prev.google) {
+        demandGoogle(tr(
+          "Primero Google. Después puedes completar el teléfono.",
+          "Google first. Then you can add the phone.",
+          "Google d'abord. Ensuite tu peux ajouter le téléphone."
+        ));
+        return;
+      }
+      SH.saveProfile({ name: name, phone: phone, email: prev.email || "", google: !!prev.google });
       closeDrawer();
       paintAccount();
     });
@@ -706,6 +856,9 @@
     document.addEventListener("sh:cart", renderCart);
     document.addEventListener("sh:open-cart", function () {
       openDrawer("cart");
+    });
+    document.addEventListener("sh:need-google", function () {
+      demandGoogle();
     });
     document.addEventListener("sh:go-section", function (event) {
       var detail = event.detail || {};
@@ -827,6 +980,8 @@
     renderMenu();
     renderCart();
     paintDrop();
+    paintAccount();
+    mountGoogle();
   });
   bootGateReadout();
   mountMap();

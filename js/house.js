@@ -518,17 +518,30 @@
 
   function settings() {
     var saved = read("sh.settings", {});
+    var google = typeof saved.googleClientId === "string" ? saved.googleClientId.trim() : "";
+    if (google) HOUSE.googleClientId = google;
     return {
       delivery: saved.delivery !== false,
       fee: typeof saved.fee === "number" ? saved.fee : 250,
       tax: typeof saved.tax === "number" ? saved.tax : 0.07,
       pin: saved.pin || HOUSE.pin,
-      zelle: saved.zelle || ""
+      zelle: saved.zelle || "",
+      googleClientId: google || HOUSE.googleClientId || ""
     };
   }
 
   function saveSettings(next) {
-    write("sh.settings", next);
+    var merged = Object.assign({}, settings(), next || {});
+    if (typeof merged.googleClientId === "string") {
+      HOUSE.googleClientId = merged.googleClientId.trim();
+      merged.googleClientId = HOUSE.googleClientId;
+    }
+    write("sh.settings", merged);
+  }
+
+  function requireGoogle() {
+    var who = profile();
+    return !!(who && who.google && who.email);
   }
 
   function menu() {
@@ -912,7 +925,7 @@
 
   function staffPin() {
     try {
-      return sessionStorage.getItem("sh.cajaPin") || settings().pin;
+      return sessionStorage.getItem("sh.cajaPin") || localStorage.getItem("sh.staffPin") || settings().pin;
     } catch (e) {
       return settings().pin;
     }
@@ -993,6 +1006,7 @@
       if (book && book.prices && Object.keys(book.prices).length) write("sh.prices", book.prices);
       if (book && book.settings && Object.keys(book.settings).length) {
         write("sh.settings", Object.assign({}, read("sh.settings", {}), book.settings));
+        if (book.settings.googleClientId) HOUSE.googleClientId = String(book.settings.googleClientId);
       }
     }).catch(function () {});
   }
@@ -1022,6 +1036,7 @@
     skipNote: skipNote,
     settings: settings,
     saveSettings: saveSettings,
+    requireGoogle: requireGoogle,
     menu: menu,
     itemById: itemById,
     money: money,

@@ -10,8 +10,34 @@
     fillHouse();
     fillPrices();
     refresh();
+    refreshChat();
     // Map must init after desk is visible or Leaflet gets a 0×0 box.
     setTimeout(mountMap, 40);
+  }
+
+  var chatSeen = 0;
+  var ROLE = "boss";
+  var expanded = {};
+  var allOrders = [];
+  var ledgerRange = "day";
+
+  function escapeHtml(value) {
+    return String(value || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function tileLayer(Leaflet) {
+    // Esri dark gray — no API key (CARTO basemaps now require one).
+    return Leaflet.tileLayer(
+      "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      {
+        attribution: "Tiles &copy; Esri",
+        maxZoom: 16
+      }
+    );
   }
 
   function fillHouse() {
@@ -20,7 +46,68 @@
     document.getElementById("fee").value = (cfg.fee / 100).toFixed(2);
     document.getElementById("tax").value = Math.round(cfg.tax * 1000) / 10;
     document.getElementById("zelle").value = cfg.zelle || "";
-    document.getElementById("new-pin").value = cfg.pin;
+    var gid = cfg.googleClientId || HOUSE.googleClientId || "";
+    var googleInput = document.getElementById("google-client");
+    googleInput.value = gid;
+    if (gid) {
+      googleInput.placeholder = "Conectado desde la casa / Desktop";
+    }
+    document.getElementById("new-pin").value = "";
+    document.getElementById("new-pin").placeholder = "•••• (deja vacío para no cambiar)";
+  }
+
+  function wirePinEye(inputId, btnId) {
+    var input = document.getElementById(inputId);
+    var btn = document.getElementById(btnId);
+    if (!input || !btn) return;
+    btn.addEventListener("click", function () {
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.setAttribute("aria-label", show ? "Ocultar clave" : "Mostrar clave");
+    });
+  }
+
+  function pinHeaders() {
+    var pin = "";
+    try { pin = sessionStorage.getItem("sh.cajaPin") || ""; } catch (e) {}
+    return { "X-House-Pin": pin, "Content-Type": "application/json" };
+  }
+
+  function refreshChat() {
+    return fetch("/api/chat", { headers: pinHeaders() }).then(function (res) {
+      if (!res.ok) return null;
+      return res.json();
+    }).then(function (data) {
+      if (!data) return;
+      paintChat(Array.isArray(data) ? data : []);
+    }).catch(function () {});
+  }
+
+  function paintChat(msgs) {
+    var log = document.getElementById("chat-log");
+    if (!log) return;
+    if (msgs.length > chatSeen && chatSeen > 0) {
+      var last = msgs[msgs.length - 1];
+      if (last && last.role === "crew") {
+        var panel = document.getElementById("chat");
+        if (panel) panel.hidden = false;
+      }
+    }
+    chatSeen = msgs.length;
+    log.innerHTML = msgs.map(function (m) {
+      return '<div class="chat-bubble is-' + (m.role || "") + '"><b>' +
+        (m.name || (m.role === "boss" ? "The Big Boss" : "Kitchen Crew")) +
+        "</b><p>" + String(m.text || "").replace(/</g, "&lt;") + "</p></div>";
+    }).join("");
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function sendChat(text) {
+    return fetch("/api/chat", {
+      method: "POST",
+      headers: pinHeaders(),
+      body: JSON.stringify({ role: ROLE, text: text, name: "The Big Boss" })
+    }).then(function () { return refreshChat(); }).catch(function () {});
   }
 
   function fillPrices() {
@@ -59,19 +146,61 @@
     return d.toLocaleString("es", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
   }
 
-  function itemLine(order) {
+  function itemBuckets(order) {
     var buckets = [];
     (order.items || []).forEach(function (line) {
-      var key = (line.name || "") + "|" + (line.note || "");
+      var key = (line.name || "") + "|" + (line.note || "") + "|" + (line.id || "");
       var found = null;
       buckets.forEach(function (row) { if (row.key === key) found = row; });
       var qty = line.qty || 1;
-      if (!found) buckets.push({ key: key, name: line.name, note: line.note, qty: qty });
-      else found.qty += qty;
+      if (!found) {
+        buckets.push({
+          key: key,
+          id: line.id || "",
+          name: line.name || line.id || "Plato",
+          note: line.note || "",
+          qty: qty,
+          cents: line.cents || 0
+        });
+      } else {
+        found.qty += qty;
+        found.cents += line.cents || 0;
+      }
     });
+    return buckets;
+  }
+
+  function dishTitle(order) {
+    var buckets = itemBuckets(order);
+    if (!buckets.length) return "Pedido vacío";
     return buckets.map(function (row) {
-      return row.qty + " " + row.name + (row.note ? " (" + row.note + ")" : "");
+      return (row.qty > 1 ? row.qty + "× " : "") + row.name;
     }).join(" · ");
+  }
+
+  function buildParts(lineId) {
+    if (!lineId || !SH.buildOf) return [];
+    return (SH.buildOf(lineId) || []).map(function (key) {
+      return SH.partLabel ? SH.partLabel(key) : key;
+    });
+  }
+
+  function itemsExpandedHtml(order) {
+    return itemBuckets(order).map(function (row) {
+      var parts = buildParts(row.id);
+      return (
+        '<li class="dish-block">' +
+          '<div class="dish-top">' +
+            '<strong>' + escapeHtml((row.qty > 1 ? row.qty + "× " : "") + row.name) + "</strong>" +
+            (row.cents ? '<span class="dish-price">' + SH.money(row.cents) + "</span>" : "") +
+          "</div>" +
+          (row.note ? '<p class="dish-note">' + escapeHtml(row.note) + "</p>" : "") +
+          (parts.length
+            ? '<p class="dish-parts">' + escapeHtml(parts.join(" · ")) + "</p>"
+            : '<p class="dish-parts">Sin desglose de ingredientes</p>') +
+        "</li>"
+      );
+    }).join("");
   }
 
   function whereLine(order) {
@@ -80,33 +209,153 @@
       : "Recoge en la casa";
   }
 
-  function orderCard(order, actions) {
+  function statusLabel(order) {
+    var map = {
+      nueva: "Nueva",
+      plancha: "Plancha",
+      carrito: "Carrito",
+      lista: "Lista",
+      entregada: "Entregada",
+      recogida: "Recogida",
+      cancelada: "Cancelada"
+    };
+    return map[order.status] || order.status || "";
+  }
+
+  function orderCard(order, actions, index) {
+    var open = !!expanded[order.id];
+    var guest = order.guest || {};
+    var title = dishTitle(order);
+    var delay = Math.min(index || 0, 8) * 55;
     return (
-      '<article class="order"><h3>' + order.id + "</h3>" +
-      '<p class="when">' + when(order) + "</p>" +
-      "<p>" + (order.guest ? order.guest.name : "") + " · " + (order.guest ? order.guest.phone : "") + "</p>" +
-      "<p>" + itemLine(order) + "</p>" +
-      "<p>" + whereLine(order) + " · " + SH.money(order.total) + " · " + order.pay + " · " + order.status + (order.paid ? " · pagado" : "") + "</p>" +
-      (actions ? '<div class="actions">' + statusButtons(order) + "</div>" : "") +
+      '<article class="ticket' + (open ? " is-open" : "") + (order.paid ? " is-paid" : "") +
+        '" data-order="' + escapeHtml(order.id) + '" style="--delay:' + delay + 'ms">' +
+        '<button type="button" class="ticket-hit" data-expand="' + escapeHtml(order.id) + '" aria-expanded="' + (open ? "true" : "false") + '">' +
+          '<div class="ticket-rail">' +
+            '<span class="ticket-id">' + escapeHtml(order.id) + "</span>" +
+            '<span class="badge status-' + escapeHtml(order.status || "") + '">' + escapeHtml(statusLabel(order)) + "</span>" +
+            (order.paid ? '<span class="badge badge-paid">Pagado</span>' : '<span class="badge badge-wait">Por cobrar</span>') +
+          "</div>" +
+          '<h3 class="ticket-dish">' + escapeHtml(title) + "</h3>" +
+          '<p class="ticket-meta">' +
+            escapeHtml(guest.name || "Sin nombre") +
+            (guest.phone ? " · " + escapeHtml(guest.phone) : "") +
+            " · " + escapeHtml(when(order)) +
+          "</p>" +
+          '<p class="ticket-sum">' +
+            escapeHtml(whereLine(order)) + " · <b>" + SH.money(order.total) + "</b> · " + escapeHtml(order.pay || "") +
+          "</p>" +
+          '<span class="ticket-chevron" aria-hidden="true"></span>' +
+        "</button>" +
+        '<div class="ticket-body"' + (open ? "" : " hidden") + ">" +
+          '<ol class="dish-list">' + itemsExpandedHtml(order) + "</ol>" +
+          (actions ? '<div class="actions">' + statusButtons(order) + "</div>" : "") +
+        "</div>" +
       "</article>"
     );
   }
 
+  function startOfDay(d) {
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  }
+
+  function workYearStart(now) {
+    // Año laboral: 1 oct → 30 sep (ciclo típico de negocio).
+    var y = now.getFullYear();
+    var start = new Date(y, 9, 1);
+    if (now < start) start = new Date(y - 1, 9, 1);
+    return start.getTime();
+  }
+
+  function ledgerTabs() {
+    var now = new Date();
+    var years = {};
+    allOrders.forEach(function (order) {
+      var d = new Date(order.created);
+      if (!isNaN(d.getTime())) years[d.getFullYear()] = true;
+    });
+    years[now.getFullYear()] = true;
+    var yearList = Object.keys(years).map(Number).sort(function (a, b) { return b - a; });
+    var tabs = [
+      { id: "day", label: "Hoy" },
+      { id: "7d", label: "7 días" },
+      { id: "14d", label: "2 semanas" },
+      { id: "30d", label: "1 mes" },
+      { id: "workyear", label: "Año laboral" }
+    ].concat(yearList.map(function (y) {
+      return { id: "y:" + y, label: String(y) };
+    }));
+    var box = document.getElementById("ledger-tabs");
+    if (!box) return;
+    box.innerHTML = tabs.map(function (tab) {
+      return '<button type="button" class="ledger-tab' + (ledgerRange === tab.id ? " is-on" : "") +
+        '" data-range="' + tab.id + '" role="tab" aria-selected="' + (ledgerRange === tab.id) + '">' +
+        tab.label + "</button>";
+    }).join("");
+  }
+
+  function inLedgerRange(order) {
+    var created = new Date(order.created).getTime();
+    if (isNaN(created)) return false;
+    var now = new Date();
+    var today = startOfDay(now);
+    if (ledgerRange === "day") return created >= today;
+    if (ledgerRange === "7d") return created >= today - 6 * 86400000;
+    if (ledgerRange === "14d") return created >= today - 13 * 86400000;
+    if (ledgerRange === "30d") return created >= today - 29 * 86400000;
+    if (ledgerRange === "workyear") return created >= workYearStart(now);
+    if (ledgerRange.indexOf("y:") === 0) {
+      var y = Number(ledgerRange.slice(2));
+      var d = new Date(created);
+      return d.getFullYear() === y;
+    }
+    return true;
+  }
+
+  function paintLedger() {
+    ledgerTabs();
+    var body = document.getElementById("ledger-body");
+    var totalNode = document.getElementById("ledger-total");
+    var foot = document.getElementById("ledger-foot-label");
+    if (!body) return;
+    var closed = allOrders.filter(function (order) {
+      return order.status === "entregada" || order.status === "recogida" || order.status === "cancelada" || order.paid;
+    }).filter(inLedgerRange).sort(function (a, b) {
+      return String(b.created || "").localeCompare(String(a.created || ""));
+    });
+    var sum = 0;
+    var countPaid = 0;
+    body.innerHTML = closed.length ? closed.map(function (order) {
+      var amount = Number(order.total) || 0;
+      if (order.status !== "cancelada") {
+        sum += amount;
+        countPaid += 1;
+      }
+      return (
+        "<tr class=\"" + (order.status === "cancelada" ? "is-cancel" : "") + "\">" +
+          "<td>" + escapeHtml(when(order)) + "</td>" +
+          "<td><code>" + escapeHtml(order.id) + "</code></td>" +
+          "<td>" + escapeHtml((order.guest && order.guest.name) || "—") + "</td>" +
+          "<td>" + escapeHtml(dishTitle(order)) + "</td>" +
+          "<td>" + escapeHtml(statusLabel(order)) + (order.paid ? " · pagado" : "") + "</td>" +
+          "<td class=\"num\">" + SH.money(amount) + "</td>" +
+        "</tr>"
+      );
+    }).join("") : '<tr class="empty-row"><td colspan="6">No hay compras en este periodo.</td></tr>';
+    if (totalNode) totalNode.textContent = SH.money(sum);
+    if (foot) foot.textContent = countPaid + (countPaid === 1 ? " compra · total" : " compras · total");
+  }
+
   function paint(rows) {
+    allOrders = rows || [];
     var box = document.getElementById("orders");
-    var past = document.getElementById("history");
-    var live = rows.filter(function (order) {
+    var live = allOrders.filter(function (order) {
       return order.status !== "entregada" && order.status !== "recogida" && order.status !== "cancelada";
     });
-    var done = rows.filter(function (order) { return live.indexOf(order) < 0; });
     box.innerHTML = live.length
-      ? live.map(function (order) { return orderCard(order, true); }).join("")
+      ? live.map(function (order, i) { return orderCard(order, true, i); }).join("")
       : '<p class="empty">Todavía no entra nadie.</p>';
-    if (past) {
-      past.innerHTML = done.length
-        ? done.map(function (order) { return orderCard(order, false); }).join("")
-        : '<p class="empty">Todavía no hay compras cerradas.</p>';
-    }
+    paintLedger();
     paintMap(live);
   }
 
@@ -119,10 +368,7 @@
     var Leaflet = window.MAP && window.MAP.map ? window.MAP : (window.L && window.L.map ? window.L : null);
     if (!box || !Leaflet || map) return;
     map = Leaflet.map(box, { zoomControl: true, scrollWheelZoom: true }).setView([HOUSE.lat, HOUSE.lng], 12);
-    Leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap",
-      maxZoom: 19
-    }).addTo(map);
+    tileLayer(Leaflet).addTo(map);
     Leaflet.circle([HOUSE.lat, HOUSE.lng], {
       radius: HOUSE.radiusMi * 1609.344,
       color: "#c6a15b",
@@ -169,7 +415,10 @@
           : "Esa no es la clave.";
         return;
       }
-      try { sessionStorage.setItem("sh.cajaPin", pin); } catch (e) {}
+      try {
+        sessionStorage.setItem("sh.cajaPin", pin);
+        localStorage.setItem("sh.staffPin", pin);
+      } catch (e) {}
       openDesk();
     }
     fetch("/api/orders", { headers: { "X-House-Pin": pin } }).then(function (res) {
@@ -181,21 +430,57 @@
     });
   });
 
+  var openCocina = document.getElementById("open-cocina");
+  if (openCocina) {
+    openCocina.addEventListener("click", function () {
+      try {
+        var pin = sessionStorage.getItem("sh.cajaPin") || "";
+        if (pin) localStorage.setItem("sh.staffPin", pin);
+      } catch (e) {}
+    });
+  }
+
   document.getElementById("out").addEventListener("click", function () {
     sessionStorage.removeItem("sh.caja");
     sessionStorage.removeItem("sh.cajaPin");
     location.reload();
   });
 
-  document.getElementById("orders").addEventListener("click", function (event) {
-    var btn = event.target.closest("button");
+  function onTicketClick(event) {
+    var expand = event.target.closest("[data-expand]");
+    if (expand) {
+      var oid = expand.getAttribute("data-expand");
+      expanded[oid] = !expanded[oid];
+      var card = expand.closest(".ticket");
+      if (card) {
+        card.classList.toggle("is-open", !!expanded[oid]);
+        expand.setAttribute("aria-expanded", expanded[oid] ? "true" : "false");
+        var body = card.querySelector(".ticket-body");
+        if (body) body.hidden = !expanded[oid];
+      }
+      return;
+    }
+    var btn = event.target.closest("button[data-id]");
     if (!btn) return;
     var id = btn.getAttribute("data-id");
     var patch = {};
     if (btn.hasAttribute("data-status")) patch.status = btn.getAttribute("data-status");
     if (btn.hasAttribute("data-paid")) patch.paid = btn.getAttribute("data-paid") === "1";
     SH.patchOrder(id, patch).then(refresh);
-  });
+  }
+  document.getElementById("orders").addEventListener("click", onTicketClick);
+  var historyBox = document.getElementById("history");
+  if (historyBox) historyBox.addEventListener("click", onTicketClick);
+
+  var ledgerTabsBox = document.getElementById("ledger-tabs");
+  if (ledgerTabsBox) {
+    ledgerTabsBox.addEventListener("click", function (event) {
+      var tab = event.target.closest("[data-range]");
+      if (!tab) return;
+      ledgerRange = tab.getAttribute("data-range");
+      paintLedger();
+    });
+  }
 
   document.getElementById("save-prices").addEventListener("click", function () {
     var over = {};
@@ -213,19 +498,45 @@
     var fee = dollarsToCents(document.getElementById("fee").value);
     var tax = Number(String(document.getElementById("tax").value).replace(",", "."));
     var pin = document.getElementById("new-pin").value.trim();
-    SH.saveSettings({
+    var google = document.getElementById("google-client").value.trim();
+    var patch = {
       delivery: document.getElementById("delivery").checked,
       fee: fee === null ? 250 : fee,
       tax: isFinite(tax) ? tax / 100 : 0.07,
       zelle: document.getElementById("zelle").value.trim(),
-      pin: pin || HOUSE.pin
-    });
-    document.getElementById("house-note").textContent = "La casa quedó guardada.";
+      googleClientId: google
+    };
+    if (pin) patch.pin = pin;
+    SH.saveSettings(patch);
+    document.getElementById("house-note").textContent = "La casa quedó guardada. Google Client ID activo para pedidos.";
     SH.pushBook();
+  });
+
+  wirePinEye("pin", "pin-eye");
+  wirePinEye("new-pin", "new-pin-eye");
+
+  document.getElementById("chat-toggle").addEventListener("click", function () {
+    var panel = document.getElementById("chat");
+    panel.hidden = !panel.hidden;
+    if (!panel.hidden) refreshChat();
+  });
+  document.getElementById("chat-close").addEventListener("click", function () {
+    document.getElementById("chat").hidden = true;
+  });
+  document.getElementById("chat-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var input = document.getElementById("chat-text");
+    var text = input.value.trim();
+    if (!text) return;
+    input.value = "";
+    sendChat(text);
   });
 
   if (sessionStorage.getItem("sh.caja") === "1" && sessionStorage.getItem("sh.cajaPin")) openDesk();
   setInterval(function () {
-    if (!document.getElementById("desk").hidden) refresh();
+    if (!document.getElementById("desk").hidden) {
+      refresh();
+      refreshChat();
+    }
   }, 4000);
 })();

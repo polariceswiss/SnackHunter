@@ -3,12 +3,17 @@
 
   var SH = window.SH;
   var POLL_MS = 2000;
-  var FLASH_MS = 10000;
+  var FLASH_MS = 3000;
+  var STAR_MS = 2000;
   var STORE = "sh.cocinaPrint";
+  var ROLE = "crew";
   var seen = {};
   var flashing = null;
   var flashTimer = null;
+  var starTimer = null;
   var rows = [];
+  var chatSeen = 0;
+  var deskReady = false;
   var serialPort = null;
   var serialWriter = null;
   var cfg = loadCfg();
@@ -19,26 +24,19 @@
     return typeof SH.money === "function" ? SH.money(cents) : ("$" + ((cents || 0) / 100).toFixed(2));
   }
 
+  function pinHeaders() {
+    var pin = "";
+    try { pin = sessionStorage.getItem("sh.cajaPin") || ""; } catch (e) {}
+    return { "X-House-Pin": pin, "Content-Type": "application/json" };
+  }
+
   function defaults() {
-    return {
-      tech: "browser",
-      width: "80",
-      copies: 1,
-      autoPrint: true,
-      autoCut: true,
-      beep: false,
-      host: "",
-      port: 9100,
-      baud: 9600
-    };
+    return { tech: "browser", width: "80", copies: 1, autoPrint: true, autoCut: true, beep: false, host: "", port: 9100, baud: 9600 };
   }
 
   function loadCfg() {
-    try {
-      return Object.assign(defaults(), JSON.parse(localStorage.getItem(STORE) || "{}"));
-    } catch (e) {
-      return defaults();
-    }
+    try { return Object.assign(defaults(), JSON.parse(localStorage.getItem(STORE) || "{}")); }
+    catch (e) { return defaults(); }
   }
 
   function saveCfg(next) {
@@ -49,12 +47,7 @@
   }
 
   function techLabel(tech) {
-    return ({
-      browser: "Sistema / diálogo",
-      network: "Térmica de red",
-      serial: "USB Serial",
-      none: "Solo pantalla"
-    })[tech] || "Impresora";
+    return ({ browser: "Sistema", network: "Red ESC/POS", serial: "USB", none: "Pantalla" })[tech] || "Impresora";
   }
 
   function paintPrintChip() {
@@ -62,64 +55,107 @@
     var label = $("print-label");
     if (!chip || !label) return;
     label.textContent = techLabel(cfg.tech);
-    chip.classList.remove("is-ready", "is-warn");
-    if (cfg.tech === "none") return;
-    if (cfg.tech === "network" && !cfg.host) {
-      chip.classList.add("is-warn");
-      return;
-    }
-    if (cfg.tech === "serial" && !serialPort) {
-      chip.classList.add("is-warn");
-      return;
-    }
-    chip.classList.add("is-ready");
+    chip.classList.toggle("is-ready", cfg.tech !== "none" && !(cfg.tech === "network" && !cfg.host) && !(cfg.tech === "serial" && !serialPort));
+    chip.classList.toggle("is-warn", (cfg.tech === "network" && !cfg.host) || (cfg.tech === "serial" && !serialPort));
   }
 
   function paintHint() {
     var hint = $("print-hint");
     if (!hint) return;
-    if (cfg.tech === "none") {
-      hint.textContent = "Sin impresión automática.";
-      return;
-    }
-    if (cfg.tech === "browser") {
-      hint.textContent = cfg.autoPrint
-        ? "Al llegar imprime · elige la tiquetadora en el diálogo (o déjala como predeterminada)."
-        : "Impresión manual · sistema / diálogo.";
-      return;
-    }
-    if (cfg.tech === "network") {
-      hint.textContent = cfg.host
-        ? ("ESC/POS → " + cfg.host + ":" + (cfg.port || 9100) + " · " + cfg.width + " mm")
-        : "Falta la IP de la tiquetadora de red.";
-      return;
-    }
-    hint.textContent = serialPort
-      ? ("USB Serial conectado · " + cfg.width + " mm")
-      : "Conecta el USB de la tiquetadora en Impresoras.";
+    hint.textContent = cfg.tech === "none" ? "Solo lectura · sin auto-print" :
+      cfg.autoPrint ? "Al llegar: flash 3s + comanda" : "Flash 3s · impresión manual";
+  }
+
+  function wirePinEye(inputId, btnId) {
+    var input = $(inputId);
+    var btn = $(btnId);
+    if (!input || !btn) return;
+    btn.addEventListener("click", function () {
+      var show = input.type === "password";
+      input.type = show ? "text" : "password";
+      btn.setAttribute("aria-label", show ? "Ocultar clave" : "Mostrar clave");
+    });
   }
 
   function openDesk() {
-    try { sessionStorage.setItem("sh.caja", "1"); } catch (e) {}
-    $("lock").hidden = true;
-    $("desk").hidden = false;
-    syncSettingsForm();
-    paintPrintChip();
-    paintHint();
-    tickClock();
-    setInterval(tickClock, 1000);
-    refresh();
-    setInterval(refresh, POLL_MS);
+    if (deskReady) return;
+    deskReady = true;
+    try { sessionStorage.setItem("sh.cocina", "1"); } catch (e) {}
+    var lock = $("lock");
+    var desk = $("desk");
+    function showDesk() {
+      if (lock) lock.hidden = true;
+      if (desk) {
+        desk.hidden = false;
+        desk.classList.remove("is-enter");
+        void desk.offsetWidth;
+        desk.classList.add("is-enter");
+      }
+      try { syncSettingsForm(); } catch (e) {}
+      paintPrintChip();
+      paintHint();
+      tickClock();
+      setInterval(tickClock, 1000);
+      refresh();
+      setInterval(refresh, POLL_MS);
+      refreshChat();
+      setInterval(refreshChat, 2500);
+    }
+    if (lock && !lock.hidden) {
+      lock.classList.add("is-leaving");
+      setTimeout(showDesk, 480);
+    } else {
+      showDesk();
+    }
+  }
+
+  function showStar(label) {
+    var burst = $("star-burst");
+    var text = $("star-label");
+    if (!burst) return;
+    if (text) text.textContent = label || "Listo";
+    clearTimeout(starTimer);
+    burst.hidden = false;
+    burst.classList.remove("is-on");
+    void burst.offsetWidth;
+    burst.classList.add("is-on");
+    starTimer = setTimeout(function () {
+      burst.classList.remove("is-on");
+      burst.hidden = true;
+    }, STAR_MS);
+  }
+
+  function setStatus(id, status) {
+    if (!window.SH || typeof SH.patchOrder !== "function") return;
+    return SH.patchOrder(id, { status: status }).then(function () {
+      if (status === "lista") showStar("¡Listo!");
+      return refresh();
+    });
+  }
+
+  function rememberPin(pin) {
+    try {
+      sessionStorage.setItem("sh.cajaPin", pin);
+      localStorage.setItem("sh.staffPin", pin);
+    } catch (e) {}
+  }
+
+  function unlockWithPin(pin, offline) {
+    rememberPin(pin);
+    try {
+      openDesk();
+    } catch (err) {
+      if ($("pin-error")) {
+        $("pin-error").textContent = offline
+          ? "Clave ok en local, pero falló la pantalla. Recarga."
+          : "El servidor respondió, pero falló la cocina. Recarga.";
+      }
+    }
   }
 
   function tickClock() {
     var node = $("clock");
-    if (!node) return;
-    node.textContent = new Date().toLocaleTimeString("es", {
-      hour: "numeric",
-      minute: "2-digit",
-      second: "2-digit"
-    });
+    if (node) node.textContent = new Date().toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", second: "2-digit" });
   }
 
   function live(list) {
@@ -143,13 +179,23 @@
     var firstBoot = !Object.keys(seen).length;
     (all || []).forEach(function (order) {
       if (!order || !order.id) return;
-      var key = order.id;
-      var was = seen[key];
-      seen[key] = { status: order.status, paid: !!order.paid };
+      var was = seen[order.id];
+      seen[order.id] = { status: order.status, paid: !!order.paid };
       if (firstBoot) return;
-      if (order.paid && (!was || !was.paid)) {
-        showFlash(order, !was);
-      }
+      if (order.paid && (!was || !was.paid)) showFlash(order);
+    });
+  }
+
+  function lineNeedsExpand(line) {
+    var note = String(line.note || "").trim();
+    if (note) return true;
+    return false;
+  }
+
+  function buildBits(line) {
+    if (!line || !line.id || !SH.buildOf) return [];
+    return (SH.buildOf(line.id) || []).map(function (key) {
+      return SH.partLabel ? SH.partLabel(key) : key;
     });
   }
 
@@ -157,7 +203,10 @@
     return (order.items || []).map(function (line) {
       return {
         name: (line.qty || 1) + "× " + (line.name || line.id || ""),
-        note: line.note || ""
+        note: line.note || "",
+        expand: lineNeedsExpand(line),
+        parts: buildBits(line),
+        id: line.id
       };
     });
   }
@@ -166,21 +215,39 @@
     if (order.service === "carrito" && order.drop) {
       return "Carrito · " + order.drop.label + (order.drop.door ? ", " + order.drop.door : "");
     }
-    return "Recoger en casa";
+    return "Recoger";
   }
 
-  function showFlash(order, isNew) {
+  function when(order) {
+    var d = new Date(order.created);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" });
+  }
+
+  function escapeHtml(value) {
+    return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function renderItems(list, expandedPrefer) {
+    return list.map(function (row) {
+      var expand = expandedPrefer || row.expand;
+      var detail = "";
+      if (expand) {
+        if (row.note) detail += '<span class="note">' + escapeHtml(row.note) + "</span>";
+        if (row.parts && row.parts.length) {
+          detail += '<span class="parts">' + escapeHtml(row.parts.join(" · ")) + "</span>";
+        }
+      }
+      return "<li><strong>" + escapeHtml(row.name) + "</strong>" + detail + "</li>";
+    }).join("");
+  }
+
+  function showFlash(order) {
     flashing = order;
     clearTimeout(flashTimer);
     $("flash-name").textContent = (order.guest && order.guest.name) || "Sin nombre";
-    $("flash-meta").textContent =
-      (isNew ? "Pedido nuevo · " : "Pagado · ") +
-      order.id + " · " + where(order) + " · " + (order.pay || "");
-    $("flash-items").innerHTML = itemLines(order).map(function (row) {
-      return "<li><span><strong>" + escapeHtml(row.name) + "</strong>" +
-        (row.note ? '<span class="note">' + escapeHtml(row.note) + "</span>" : "") +
-        "</span></li>";
-    }).join("");
+    $("flash-meta").textContent = order.id + " · " + where(order) + " · " + (order.pay || "");
+    $("flash-items").innerHTML = renderItems(itemLines(order), true);
     $("flash-total").textContent = money(order.total);
     $("flash").hidden = false;
     if (cfg.autoPrint && cfg.tech !== "none") printTicket(order);
@@ -194,19 +261,11 @@
     flashing = null;
   }
 
-  function escapeHtml(value) {
-    return String(value || "")
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
   function paintRail() {
     var rail = $("rail");
     var empty = $("empty");
     var count = $("queue-count");
-    if (count) count.textContent = rows.length + (rows.length === 1 ? " en fila" : " en fila");
+    if (count) count.textContent = rows.length + (rows.length === 1 ? " en cola" : " en cola");
     if (!rows.length) {
       rail.innerHTML = "";
       empty.hidden = false;
@@ -214,81 +273,56 @@
     }
     empty.hidden = true;
     rail.innerHTML = rows.map(function (order, index) {
-      var badge =
-        order.status === "plancha" ? '<span class="badge plancha">Plancha</span>' :
-        order.status === "lista" ? '<span class="badge">Lista</span>' :
-        order.paid ? '<span class="badge paid">Pagado</span>' :
-        '<span class="badge">Nueva</span>';
-      var actions = "";
-      if (order.status === "nueva") {
-        actions = '<button type="button" data-status="plancha" data-id="' + order.id + '">A la plancha</button>';
-      } else if (order.status === "plancha") {
-        actions = order.service === "carrito"
-          ? '<button type="button" data-status="carrito" data-id="' + order.id + '">Salió carrito</button>'
-          : '<button type="button" data-status="lista" data-id="' + order.id + '">Lista</button>';
-      } else if (order.status === "lista") {
-        actions = '<button type="button" data-status="recogida" data-id="' + order.id + '">Recogida</button>';
+      var lines = itemLines(order);
+      var title = lines.map(function (row) { return row.name; }).join(" · ") || "Pedido";
+      var badge = order.status === "plancha" ? '<span class="badge plancha">Preparando</span>' :
+        order.status === "lista" ? '<span class="badge lista">Listo</span>' :
+        '<span class="badge paid">Pagado</span>';
+      var actions = '';
+      if (order.status === "nueva" || order.status === "plancha") {
+        if (order.status !== "plancha") {
+          actions += '<button type="button" data-prep="' + order.id + '">Preparar</button>';
+        }
+        actions += '<button type="button" class="ready" data-ready="' + order.id + '">Listo</button>';
       }
       actions += '<button class="ghost" type="button" data-print="' + order.id + '">Imprimir</button>';
       return (
         '<article class="ticket-card' +
-          (order.paid ? " is-paid" : "") +
           (order.status === "nueva" ? " is-hot" : "") +
-          '" data-id="' + order.id + '">' +
-          '<span class="ord">#' + ("0" + (index + 1)).slice(-2) + "</span>" +
-          badge +
+          (order.status === "plancha" ? " is-prep" : "") +
+          (order.status === "lista" ? " is-ready" : "") +
+          '" data-id="' + order.id + '" style="--i:' + index + '">' +
+          '<div class="ticket-top">' +
+            '<span class="ord">#' + ("0" + (index + 1)).slice(-2) + "</span>" +
+            badge +
+          "</div>" +
+          '<h3 class="dish-title">' + escapeHtml(title) + "</h3>" +
           '<p class="who">' + escapeHtml((order.guest && order.guest.name) || "—") + "</p>" +
-          '<p class="meta">' + escapeHtml(order.id) + " · " + escapeHtml(where(order)) + "</p>" +
-          '<p class="when">' + when(order) + (order.guest && order.guest.phone ? " · " + escapeHtml(order.guest.phone) : "") + "</p>" +
-          "<ol>" + itemLines(order).map(function (row) {
-            return "<li><strong>" + escapeHtml(row.name) + "</strong>" +
-              (row.note ? '<span class="note">' + escapeHtml(row.note) + "</span>" : "") +
-              "</li>";
-          }).join("") + "</ol>" +
-          '<p class="meta">' + money(order.total) + " · " + escapeHtml(order.pay || "") + "</p>" +
+          '<p class="meta">' + escapeHtml(order.id) + " · " + escapeHtml(where(order)) + " · " + when(order) + "</p>" +
+          "<ol>" + renderItems(lines, order.status === "plancha" || lines.some(function (r) { return r.expand; })) + "</ol>" +
+          '<p class="total-line">' + money(order.total) + "</p>" +
           '<div class="actions">' + actions + "</div>" +
         "</article>"
       );
     }).join("");
   }
 
-  function when(order) {
-    var d = new Date(order.created);
-    if (isNaN(d.getTime())) return "";
-    return d.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" });
-  }
-
   function findOrder(id) {
     var hit = null;
     rows.forEach(function (order) { if (order.id === id) hit = order; });
-    if (hit) return hit;
-    (SH.localOrders ? SH.localOrders() : []).forEach(function (order) {
-      if (order.id === id) hit = order;
-    });
     return hit;
   }
 
-  /* ---------- ESC/POS helpers ---------- */
-
+  /* print (same ESC/POS helpers, shortened) */
   function enc(text) {
     var out = [];
     String(text || "").split("").forEach(function (ch) {
       var code = ch.charCodeAt(0);
       if (code < 128) out.push(code);
-      else {
-        // CP437-ish fallbacks for Spanish kitchen tickets
-        var map = {
-          "á": 160, "é": 130, "í": 161, "ó": 162, "ú": 163,
-          "Á": 65, "É": 69, "Í": 73, "Ó": 79, "Ú": 85,
-          "ñ": 164, "Ñ": 165, "ü": 129, "Ü": 154, "¿": 168, "¡": 173,
-          "°": 248, "×": 120
-        };
-        out.push(map[ch] || 63);
-      }
+      else out.push(({ "á": 160, "é": 130, "í": 161, "ó": 162, "ú": 163, "ñ": 164, "Ñ": 165, "¿": 168, "¡": 173 })[ch] || 63);
     });
     return out;
   }
-
   function bytes() {
     var chunks = [];
     for (var i = 0; i < arguments.length; i++) {
@@ -299,185 +333,113 @@
     }
     return new Uint8Array(chunks);
   }
-
-  function line(ch, width) {
-    var n = width === "58" ? 32 : 42;
-    return Array(n + 1).join(ch || "-");
-  }
-
   function buildEscPos(order) {
-    var width = String(cfg.width || "80");
-    var cols = width === "58" ? 32 : 42;
-    var guest = (order.guest && order.guest.name) || "Sin nombre";
-    var parts = [];
-    parts.push(bytes(0x1b, 0x40)); // init
-    parts.push(bytes(0x1b, 0x61, 0x01)); // center
-    parts.push(bytes(0x1d, 0x21, 0x11)); // double
-    parts.push(bytes("SNACK HUNTER\n"));
-    parts.push(bytes(0x1d, 0x21, 0x00));
-    parts.push(bytes("COMANDA COCINA\n"));
-    parts.push(bytes(line("=", width) + "\n"));
-    parts.push(bytes(0x1b, 0x61, 0x00)); // left
-    parts.push(bytes(0x1d, 0x21, 0x11));
-    parts.push(bytes(guest.slice(0, cols) + "\n"));
-    parts.push(bytes(0x1d, 0x21, 0x00));
-    parts.push(bytes(order.id + "\n"));
-    parts.push(bytes(where(order) + "\n"));
-    parts.push(bytes(when(order) + (order.guest && order.guest.phone ? "  " + order.guest.phone : "") + "\n"));
-    parts.push(bytes(line("-", width) + "\n"));
+    var parts = [bytes(0x1b, 0x40), bytes(0x1b, 0x61, 0x01), bytes(0x1d, 0x21, 0x11), bytes("SNACK HUNTER\n"), bytes(0x1d, 0x21, 0x00), bytes("COMANDA\n"), bytes(0x1b, 0x61, 0x00)];
+    parts.push(bytes(0x1d, 0x21, 0x11), bytes(((order.guest && order.guest.name) || "") + "\n"), bytes(0x1d, 0x21, 0x00));
+    parts.push(bytes(order.id + "\n" + where(order) + "\n"));
     itemLines(order).forEach(function (row) {
-      parts.push(bytes(0x1b, 0x45, 0x01));
       parts.push(bytes(row.name + "\n"));
-      parts.push(bytes(0x1b, 0x45, 0x00));
       if (row.note) parts.push(bytes("  " + row.note + "\n"));
+      if (row.expand && row.parts.length) parts.push(bytes("  " + row.parts.join(", ") + "\n"));
     });
-    parts.push(bytes(line("-", width) + "\n"));
-    parts.push(bytes(0x1d, 0x21, 0x01));
-    parts.push(bytes(money(order.total) + "  " + (order.pay || "") + (order.paid ? "  PAGADO" : "") + "\n"));
-    parts.push(bytes(0x1d, 0x21, 0x00));
-    parts.push(bytes("\n\n"));
-    if (cfg.beep) parts.push(bytes(0x1b, 0x42, 0x02, 0x02));
+    parts.push(bytes("\n" + money(order.total) + "\n\n"));
     if (cfg.autoCut) parts.push(bytes(0x1d, 0x56, 0x00));
-    var total = 0;
-    parts.forEach(function (p) { total += p.length; });
-    var out = new Uint8Array(total);
-    var offset = 0;
-    parts.forEach(function (p) {
-      out.set(p, offset);
-      offset += p.length;
-    });
+    var total = 0; parts.forEach(function (p) { total += p.length; });
+    var out = new Uint8Array(total); var o = 0;
+    parts.forEach(function (p) { out.set(p, o); o += p.length; });
     return out;
   }
-
   function toBase64(u8) {
-    var s = "";
-    for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    var s = ""; for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
     return btoa(s);
   }
-
   function printBrowser(order) {
     var frame = $("print-frame");
     if (!frame) return Promise.resolve();
-    var mm = String(cfg.width || "80");
-    var page = mm === "58" ? "58mm" : "80mm";
     var items = itemLines(order).map(function (row) {
-      return "<div class='item'><b>" + escapeHtml(row.name) + "</b>" +
-        (row.note ? "<div class='note'>" + escapeHtml(row.note) + "</div>" : "") +
+      return "<div><b>" + escapeHtml(row.name) + "</b>" +
+        (row.note ? "<div>" + escapeHtml(row.note) + "</div>" : "") +
+        (row.expand && row.parts.length ? "<div>" + escapeHtml(row.parts.join(" · ")) + "</div>" : "") +
         "</div>";
     }).join("");
-    var html =
-      "<!doctype html><html><head><title>" + escapeHtml(order.id) + "</title>" +
-      "<style>" +
-      "@page{size:" + page + " auto;margin:3mm}" +
-      "body{font-family:'Courier New',monospace;color:#000;margin:0;padding:2mm;width:" + page + "}" +
-      ".brand{text-align:center;font-weight:700;font-size:14px;letter-spacing:.04em}" +
-      ".sub{text-align:center;font-size:11px;margin:2px 0 8px}" +
-      "h1{font-size:20px;margin:0 0 4px;line-height:1.1}" +
-      "p{margin:2px 0;font-size:12px}.item{margin:6px 0;font-size:13px}" +
-      ".note{font-style:italic;font-size:11px}.big{font-size:15px;font-weight:700;margin-top:8px}" +
-      "hr{border:0;border-top:1px dashed #000;margin:8px 0}" +
-      "</style></head><body>" +
-      "<div class='brand'>SNACK HUNTER</div>" +
-      "<div class='sub'>COMANDA COCINA</div>" +
-      "<h1>" + escapeHtml((order.guest && order.guest.name) || "") + "</h1>" +
-      "<p><b>" + escapeHtml(order.id) + "</b></p>" +
-      "<p>" + escapeHtml(where(order)) + "</p>" +
-      "<p>" + when(order) + (order.guest && order.guest.phone ? " · " + escapeHtml(order.guest.phone) : "") + "</p>" +
-      "<hr>" + items + "<hr>" +
-      "<p class='big'>" + money(order.total) + " · " + escapeHtml(order.pay || "") +
-      (order.paid ? " · PAGADO" : "") + "</p>" +
-      "<script>window.onload=function(){window.focus();window.print()}<\/script>" +
-      "</body></html>";
-    frame.srcdoc = html;
+    frame.srcdoc = "<!doctype html><html><body style='font-family:monospace;padding:8px'>" +
+      "<b>SNACK HUNTER</b><br>" + escapeHtml((order.guest && order.guest.name) || "") + "<br>" +
+      escapeHtml(order.id) + "<hr>" + items + "<hr>" + money(order.total) +
+      "<script>onload=function(){print()}<\/script></body></html>";
     return Promise.resolve();
   }
-
   function printNetwork(order) {
-    var payload = buildEscPos(order);
-    var pin = "";
-    try { pin = sessionStorage.getItem("sh.cajaPin") || ""; } catch (e) {}
     return fetch("/api/print", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-House-Pin": pin
-      },
-      body: JSON.stringify({
-        host: cfg.host,
-        port: Number(cfg.port) || 9100,
-        data: toBase64(payload)
-      })
-    }).then(function (res) {
-      if (!res.ok) throw new Error("print");
-      return res.json();
-    });
+      headers: pinHeaders(),
+      body: JSON.stringify({ host: cfg.host, port: Number(cfg.port) || 9100, data: toBase64(buildEscPos(order)) })
+    }).then(function (res) { if (!res.ok) throw new Error("print"); });
   }
-
-  function printSerial(order) {
-    if (!serialWriter) return Promise.reject(new Error("serial"));
-    return serialWriter.write(buildEscPos(order));
-  }
-
   function printOnce(order) {
     if (cfg.tech === "network") return printNetwork(order);
-    if (cfg.tech === "serial") return printSerial(order);
+    if (cfg.tech === "serial") {
+      if (!serialWriter) return Promise.reject(new Error("serial"));
+      return serialWriter.write(buildEscPos(order));
+    }
     return printBrowser(order);
   }
-
   function printTicket(order) {
+    if (cfg.tech === "browser" || cfg.tech === "none") return printBrowser(order);
     var copies = Math.max(1, Math.min(5, Number(cfg.copies) || 1));
-    // Browser / solo-pantalla (impresión manual): un solo diálogo del sistema.
-    if (cfg.tech === "browser" || cfg.tech === "none") {
-      return printBrowser(order).catch(function () {
-        setMsg("No salió la comanda del sistema.", true);
-      });
-    }
     var chain = Promise.resolve();
-    var n;
-    for (n = 0; n < copies; n++) {
-      chain = chain.then(function () { return printOnce(order); });
+    for (var n = 0; n < copies; n++) chain = chain.then(function () { return printOnce(order); });
+    return chain.catch(function () { openSettings(); });
+  }
+
+  /* chat */
+  function refreshChat() {
+    return fetch("/api/chat", { headers: pinHeaders() }).then(function (res) {
+      if (!res.ok) throw new Error("no");
+      return res.json();
+    }).then(function (msgs) {
+      paintChat(Array.isArray(msgs) ? msgs : []);
+    }).catch(function () {});
+  }
+
+  function paintChat(msgs) {
+    var log = $("chat-log");
+    if (!log) return;
+    if (msgs.length > chatSeen && chatSeen > 0) {
+      var last = msgs[msgs.length - 1];
+      if (last && last.role === "boss") $("chat").hidden = false;
     }
-    return chain.catch(function () {
-      setMsg("No salió la comanda. Revisa Impresoras.", true);
-      openSettings();
+    chatSeen = msgs.length;
+    log.innerHTML = msgs.map(function (m) {
+      return '<div class="chat-bubble is-' + escapeHtml(m.role) + '"><b>' + escapeHtml(m.name || m.role) + "</b><p>" +
+        escapeHtml(m.text) + "</p></div>";
+    }).join("");
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function sendChat(text) {
+    return fetch("/api/chat", {
+      method: "POST",
+      headers: pinHeaders(),
+      body: JSON.stringify({ role: ROLE, text: text, created: new Date().toISOString() })
+    }).then(function (res) {
+      if (!res.ok) throw new Error("no");
+      return refreshChat();
     });
   }
 
-  function sampleOrder() {
-    return {
-      id: "SH-DEMO",
-      created: new Date().toISOString(),
-      guest: { name: "Prueba Cocina", phone: "7865550100" },
-      service: "recoger",
-      pay: "mostrador",
-      paid: true,
-      total: 1284,
-      items: [
-        { qty: 1, name: "Cubano", note: "" },
-        { qty: 1, name: "Coca Cola", note: "" }
-      ]
-    };
-  }
-
-  /* ---------- settings UI ---------- */
-
+  /* settings */
   function syncSettingsForm() {
-    var tech = cfg.tech || "browser";
-    document.querySelectorAll('input[name="tech"]').forEach(function (node) {
-      node.checked = node.value === tech;
-    });
-    $("paper-width").value = String(cfg.width || "80");
-    $("copies").value = String(cfg.copies || 1);
-    $("auto-print").checked = !!cfg.autoPrint;
-    $("auto-cut").checked = !!cfg.autoCut;
-    $("beep").checked = !!cfg.beep;
-    $("net-host").value = cfg.host || "";
-    $("net-port").value = String(cfg.port || 9100);
-    $("baud").value = String(cfg.baud || 9600);
+    document.querySelectorAll('input[name="tech"]').forEach(function (n) { n.checked = n.value === cfg.tech; });
+    if ($("paper-width")) $("paper-width").value = String(cfg.width || "80");
+    if ($("copies")) $("copies").value = String(cfg.copies || 1);
+    if ($("auto-print")) $("auto-print").checked = !!cfg.autoPrint;
+    if ($("auto-cut")) $("auto-cut").checked = !!cfg.autoCut;
+    if ($("beep")) $("beep").checked = !!cfg.beep;
+    if ($("net-host")) $("net-host").value = cfg.host || "";
+    if ($("net-port")) $("net-port").value = String(cfg.port || 9100);
+    if ($("baud")) $("baud").value = String(cfg.baud || 9600);
     toggleTechFields();
-    paintSerialStatus();
   }
-
   function readSettingsForm() {
     var techNode = document.querySelector('input[name="tech"]:checked');
     return {
@@ -492,157 +454,127 @@
       baud: Number($("baud").value) || 9600
     };
   }
-
   function toggleTechFields() {
-    var techNode = document.querySelector('input[name="tech"]:checked');
-    var tech = techNode ? techNode.value : "browser";
-    $("network-fields").hidden = tech !== "network";
-    $("serial-fields").hidden = tech !== "serial";
+    var tech = (document.querySelector('input[name="tech"]:checked') || {}).value;
+    if ($("network-fields")) $("network-fields").hidden = tech !== "network";
+    if ($("serial-fields")) $("serial-fields").hidden = tech !== "serial";
   }
+  function openSettings() { syncSettingsForm(); $("settings").hidden = false; }
+  function closeSettings() { $("settings").hidden = true; }
 
-  function setMsg(text, isError) {
-    var node = $("settings-msg");
-    if (!node) return;
-    node.textContent = text || "";
-    node.classList.toggle("is-error", !!isError);
-  }
-
-  function openSettings() {
-    syncSettingsForm();
-    setMsg("");
-    $("settings").hidden = false;
-  }
-
-  function closeSettings() {
-    $("settings").hidden = true;
-  }
-
-  function paintSerialStatus() {
-    var node = $("serial-status");
-    if (!node) return;
-    if (!("serial" in navigator)) {
-      node.textContent = "Este navegador no soporta Web Serial. Usa Chrome/Edge o elige red / sistema.";
-      return;
-    }
-    node.textContent = serialPort ? "USB conectado en esta sesión." : "Aún no hay puerto USB elegido.";
-  }
-
-  function connectSerial() {
-    if (!("serial" in navigator)) {
-      setMsg("Web Serial no disponible aquí. Usa Chrome o la térmica de red.", true);
-      return;
-    }
-    var baud = Number($("baud").value) || 9600;
-    navigator.serial.requestPort().then(function (port) {
-      return port.open({ baudRate: baud }).then(function () {
-        serialPort = port;
-        serialWriter = port.writable.getWriter();
-        paintSerialStatus();
-        paintPrintChip();
-        setMsg("USB listo.");
-      });
-    }).catch(function () {
-      setMsg("No se conectó el USB.", true);
-    });
-  }
-
-  /* ---------- events ---------- */
+  /* events */
+  wirePinEye("pin", "pin-eye");
 
   $("pin-form").addEventListener("submit", function (event) {
     event.preventDefault();
     var pin = $("pin").value.trim();
     $("pin-error").textContent = "";
-    if (!pin) {
-      $("pin-error").textContent = "Escribe la clave.";
-      return;
-    }
+    if (!pin) { $("pin-error").textContent = "Escribe la clave."; return; }
+    var expected = String((window.SH && SH.settings && SH.settings().pin) || (SH.HOUSE && SH.HOUSE.pin) || "3799");
     fetch("/api/orders", { headers: { "X-House-Pin": pin } }).then(function (res) {
       if (res.status === 401) {
         $("pin-error").textContent = "Clave incorrecta.";
         return;
       }
-      if (!res.ok) throw new Error("no");
-      try { sessionStorage.setItem("sh.cajaPin", pin); } catch (e) {}
-      openDesk();
+      if (res.ok) {
+        unlockWithPin(pin, false);
+        return;
+      }
+      // Server up but odd status — still allow local house pin (same as caja).
+      if (pin === expected) unlockWithPin(pin, true);
+      else $("pin-error").textContent = "Clave incorrecta (servidor " + res.status + ").";
     }).catch(function () {
-      $("pin-error").textContent = "Enciende el servidor en esta red: python server.py";
+      if (pin === expected) {
+        unlockWithPin(pin, true);
+        return;
+      }
+      $("pin-error").textContent = "No hay API en este origen. Abre http://127.0.0.1:8765/cocina.html";
     });
   });
 
   $("out").addEventListener("click", function () {
     try {
-      sessionStorage.removeItem("sh.caja");
+      sessionStorage.removeItem("sh.cocina");
       sessionStorage.removeItem("sh.cajaPin");
     } catch (e) {}
     location.reload();
   });
-
   $("settings-btn").addEventListener("click", openSettings);
   $("print-chip").addEventListener("click", openSettings);
-  $("settings-close").addEventListener("click", function () {
-    saveCfg(readSettingsForm());
-    closeSettings();
-  });
-
-  document.querySelectorAll('input[name="tech"]').forEach(function (node) {
-    node.addEventListener("change", toggleTechFields);
-  });
-
-  $("save-print").addEventListener("click", function () {
-    saveCfg(readSettingsForm());
-    setMsg("Guardado en esta PC de cocina.");
-  });
-
+  $("settings-close").addEventListener("click", function () { saveCfg(readSettingsForm()); closeSettings(); });
+  document.querySelectorAll('input[name="tech"]').forEach(function (n) { n.addEventListener("change", toggleTechFields); });
+  $("save-print").addEventListener("click", function () { saveCfg(readSettingsForm()); $("settings-msg").textContent = "Guardado."; });
   $("test-print").addEventListener("click", function () {
     saveCfg(readSettingsForm());
-    printTicket(sampleOrder()).then(function () {
-      setMsg("Comanda de prueba enviada.");
-    });
+    printTicket({ id: "SH-DEMO", guest: { name: "Prueba" }, pay: "mostrador", total: 1000, items: [{ name: "Cubano", qty: 1, note: "" }], service: "recoger" });
   });
-
   $("serial-connect").addEventListener("click", function () {
-    saveCfg(readSettingsForm());
-    connectSerial();
+    if (!("serial" in navigator)) return;
+    navigator.serial.requestPort().then(function (port) {
+      return port.open({ baudRate: Number($("baud").value) || 9600 }).then(function () {
+        serialPort = port;
+        serialWriter = port.writable.getWriter();
+        $("serial-status").textContent = "USB listo.";
+        paintPrintChip();
+      });
+    }).catch(function () {});
   });
 
-  $("flash-ack").addEventListener("click", function () {
-    if (!flashing) { hideFlash(); return; }
-    var id = flashing.id;
-    hideFlash();
-    if (findOrder(id) && findOrder(id).status === "nueva") {
-      SH.patchOrder(id, { status: "plancha" }).then(refresh);
-    }
+  $("chat-toggle").addEventListener("click", function () {
+    $("chat").hidden = !$("chat").hidden;
+    if (!$("chat").hidden) refreshChat();
   });
-
-  $("flash-print").addEventListener("click", function () {
-    if (flashing) printTicket(flashing);
+  $("chat-close").addEventListener("click", function () { $("chat").hidden = true; });
+  $("chat-form").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var text = $("chat-text").value.trim();
+    if (!text) return;
+    $("chat-text").value = "";
+    sendChat(text);
   });
 
   $("rail").addEventListener("click", function (event) {
-    var btn = event.target.closest("button");
-    if (!btn) return;
-    var id = btn.getAttribute("data-id") || btn.getAttribute("data-print");
-    if (!id) return;
-    if (btn.hasAttribute("data-print")) {
-      var order = findOrder(id);
-      if (order) printTicket(order);
+    var prep = event.target.closest("button[data-prep]");
+    if (prep) {
+      setStatus(prep.getAttribute("data-prep"), "plancha");
       return;
     }
-    var status = btn.getAttribute("data-status");
-    if (!status) return;
-    SH.patchOrder(id, { status: status }).then(refresh);
+    var ready = event.target.closest("button[data-ready]");
+    if (ready) {
+      setStatus(ready.getAttribute("data-ready"), "lista");
+      return;
+    }
+    var btn = event.target.closest("button[data-print]");
+    if (!btn) return;
+    var order = findOrder(btn.getAttribute("data-print"));
+    if (order) printTicket(order);
   });
 
   $("settings").addEventListener("click", function (event) {
-    if (event.target === $("settings")) {
-      saveCfg(readSettingsForm());
-      closeSettings();
-    }
+    if (event.target === $("settings")) { saveCfg(readSettingsForm()); closeSettings(); }
   });
 
-  if (sessionStorage.getItem("sh.caja") === "1" && sessionStorage.getItem("sh.cajaPin")) {
-    openDesk();
-  } else {
+  (function boot() {
+    var pin = "";
+    try {
+      pin = sessionStorage.getItem("sh.cajaPin") || localStorage.getItem("sh.staffPin") || "";
+    } catch (e) {}
+    if (sessionStorage.getItem("sh.cocina") === "1" && pin) {
+      unlockWithPin(pin, false);
+      return;
+    }
+    // Same browser already unlocked caja — enter Kitchen Crew without retyping.
+    if (pin) {
+      fetch("/api/orders", { headers: { "X-House-Pin": pin } }).then(function (res) {
+        if (res.ok) unlockWithPin(pin, false);
+        else paintPrintChip();
+      }).catch(function () {
+        var expected = String((window.SH && SH.settings && SH.settings().pin) || (SH.HOUSE && SH.HOUSE.pin) || "3799");
+        if (pin === expected) unlockWithPin(pin, true);
+        else paintPrintChip();
+      });
+      return;
+    }
     paintPrintChip();
-  }
+  })();
 })();
