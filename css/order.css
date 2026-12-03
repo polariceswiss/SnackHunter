@@ -773,62 +773,152 @@ html.nav-open .ask-panel { display: none; }
 }
 
 .ticket {
-  background: #fffdf8;
-  padding: 1.2rem 1.1rem 1.3rem;
-  box-shadow: 0 16px 40px rgba(20, 17, 14, 0.08);
-  background-image: radial-gradient(circle at 12px 0, transparent 10px, #fffdf8 11px);
-  background-size: 24px 16px;
-  background-repeat: repeat-x;
+  position: relative;
+  background:
+    linear-gradient(180deg, rgba(255, 252, 245, 0.98), #f7efe2 55%, #f3e6d2);
+  padding: 1.35rem 1.2rem 1.4rem;
+  border-radius: 0.2rem 0.2rem 1.1rem 1.1rem;
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.65) inset,
+    0 18px 42px rgba(20, 17, 14, 0.12);
+  color: #1c1610;
+  overflow: hidden;
 }
-
-.ticket em {
-  font-family: var(--serif);
-  font-size: 2.4rem;
+.ticket::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 10px;
+  background:
+    radial-gradient(circle at 8px 0, transparent 7px, #ece3d4 8px) repeat-x;
+  background-size: 16px 10px;
+  opacity: 0.95;
+}
+.ticket-comal { animation: ticket-rise 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
+.ticket-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.35rem;
+}
+.ticket-brand img {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  box-shadow: 0 8px 18px rgba(20, 17, 14, 0.16);
+}
+.ticket-house {
+  margin: 0;
+  font-family: var(--display, "Syne", sans-serif);
+  font-size: 1.2rem;
+  letter-spacing: -0.03em;
+  font-weight: 800;
+}
+.ticket-sub {
+  margin: 0.1rem 0 0;
+  font-family: var(--serif, "Fraunces", serif);
   font-style: italic;
-  letter-spacing: -0.04em;
+  font-size: 0.92rem;
+  color: rgba(28, 22, 16, 0.58);
 }
-
+.ticket-rule {
+  height: 1px;
+  margin: 0.95rem 0 0.85rem;
+  background: repeating-linear-gradient(
+    90deg,
+    rgba(28, 22, 16, 0.28) 0 6px,
+    transparent 6px 11px
+  );
+}
+.ticket-kicker {
+  margin: 0;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  color: #a66a14;
+  font-weight: 600;
+}
+.ticket-id {
+  margin: 0.2rem 0 0;
+  font-family: var(--display, "Syne", sans-serif);
+  font-size: clamp(1.8rem, 6vw, 2.35rem);
+  letter-spacing: -0.045em;
+  line-height: 1;
+}
+.ticket-when,
+.ticket-guest,
+.ticket-route,
+.ticket-pay {
+  margin: 0.35rem 0 0;
+  color: rgba(28, 22, 16, 0.7);
+  font-size: 0.95rem;
+}
+.ticket-guest b { color: #1c1610; }
 .ticket-items {
   list-style: none;
-  margin: 0.85rem 0 0;
-  padding: 0;
+  margin: 1rem 0 0;
+  padding: 0.75rem 0 0;
+  border-top: 1px dashed rgba(28, 22, 16, 0.18);
+  display: grid;
+  gap: 0.65rem;
+}
+.ticket-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.85rem;
+  align-items: start;
+}
+.ticket-line-main {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+.ticket-line-main strong {
+  font-family: var(--serif, "Fraunces", serif);
+  font-style: italic;
+  font-weight: 500;
+  font-size: 1.08rem;
+}
+.ticket-note {
+  font-size: 0.86rem;
+  color: rgba(28, 22, 16, 0.55);
+  line-height: 1.35;
+}
+.ticket-line-price {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-weight: 600;
+}
+.ticket-bill {
+  margin-top: 1rem;
+  padding-top: 0.85rem;
+  border-top: 1px dashed rgba(28, 22, 16, 0.22);
   display: grid;
   gap: 0.35rem;
 }
-
-.ticket-items li {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  font-size: 0.95rem;
-}
-
-.ticket-items em {
-  font-family: var(--serif);
-  font-size: 0.88rem;
-  font-style: italic;
-  color: var(--muted);
-  display: block;
-}
-
-.ticket-bill {
-  margin-top: 0.9rem;
-  padding-top: 0.75rem;
-  border-top: 1px dashed rgba(20, 17, 14, 0.2);
-  display: grid;
-  gap: 0.3rem;
-}
-
 .ticket-bill > div {
   display: flex;
   justify-content: space-between;
   gap: 1rem;
   font-size: 0.95rem;
 }
-
 .ticket-bill .ticket-due {
-  margin-top: 0.25rem;
-  font-size: 1.15rem;
+  margin-top: 0.35rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(28, 22, 16, 0.14);
+  font-size: 1.2rem;
+}
+.ticket-foot {
+  margin: 1rem 0 0;
+  font-family: var(--serif, "Fraunces", serif);
+  font-style: italic;
+  color: rgba(28, 22, 16, 0.58);
+  font-size: 0.95rem;
+}
+@keyframes ticket-rise {
+  from { opacity: 0; transform: translateY(14px) scale(0.985); }
+  to { opacity: 1; transform: none; }
 }
 
 .google-btn,

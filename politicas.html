@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Políticas — Snack Hunter</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="assets/favicon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #14110e;
+      --paper: #f3eee6;
+      --mustard: #c6923a;
+      --mute: rgba(20, 17, 14, 0.62);
+      --display: "Syne", sans-serif;
+      --serif: "Fraunces", serif;
+      --sans: "Outfit", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background:
+        radial-gradient(ellipse at 10% -10%, rgba(198, 146, 58, 0.16), transparent 45%),
+        #f7f2ea;
+      color: var(--ink);
+      font-family: var(--sans);
+      line-height: 1.55;
+    }
+    main {
+      width: min(42rem, calc(100% - 2rem));
+      margin: 0 auto;
+      padding: 3rem 0 4rem;
+    }
+    .kicker {
+      margin: 0;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      color: var(--mustard);
+      font-weight: 600;
+    }
+    h1 {
+      margin: 0.35rem 0 0.6rem;
+      font-family: var(--display);
+      font-size: clamp(2.4rem, 8vw, 3.6rem);
+      letter-spacing: -0.045em;
+      line-height: 0.95;
+    }
+    h2 {
+      margin: 2rem 0 0.55rem;
+      font-family: var(--display);
+      font-size: 1.35rem;
+      letter-spacing: -0.03em;
+    }
+    p, li { color: var(--mute); }
+    .lede {
+      font-family: var(--serif);
+      font-style: italic;
+      font-size: 1.15rem;
+      color: rgba(20, 17, 14, 0.72);
+    }
+    ul { padding-left: 1.15rem; }
+    a { color: var(--ink); }
+    .back {
+      display: inline-block;
+      margin-bottom: 1.4rem;
+      text-decoration: none;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-size: 0.72rem;
+      border-bottom: 1px solid rgba(20, 17, 14, 0.25);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="back" href="index.html">← Carta</a>
+    <p class="kicker">Snack Hunter Cafeteria</p>
+    <h1>Políticas de seguridad y uso.</h1>
+    <p class="lede">Normas claras para proteger la casa, al huésped y al equipo. No sustituyen asesoría legal formal.</p>
+
+    <h2>1. Acceso del personal</h2>
+    <ul>
+      <li>Caja y cocina usan la misma clave de la casa. Solo el personal autorizado la conoce.</li>
+      <li>La clave se cambia desde The Big Boss (caja). Cocina no cambia la clave.</li>
+      <li>No se publica la clave en redes, chats de clientes ni en la carta pública.</li>
+      <li>Si alguien deja el equipo, cambia la clave de inmediato.</li>
+    </ul>
+
+    <h2>2. Datos del huésped</h2>
+    <ul>
+      <li>Para pedir en la web se puede exigir Google Sign-In. La contraseña de Google no pasa por Snack Hunter.</li>
+      <li>Guardamos lo mínimo: nombre, correo confirmado, teléfono que el huésped escriba, y el pedido.</li>
+      <li>No almacenamos números de tarjeta ni CVV. Pagos en efectivo, Zelle o tarjeta al llegar los maneja la casa en persona.</li>
+      <li>El chat interno Boss ↔ Crew es solo operativo; no es un canal de datos de pago.</li>
+    </ul>
+
+    <h2>3. Pedidos y dinero</h2>
+    <ul>
+      <li>Esta plataforma organiza carta, carrito, cocina y caja. No mueve fondos bancarios por sí sola.</li>
+      <li>Los totales en pantalla son informativos (carta + impuesto + cargo de carrito). El cobro real ocurre en la casa.</li>
+      <li>Errores de menú o extras se corrigen en caja. El agente de voz no sustituye el criterio del mostrador.</li>
+    </ul>
+
+    <h2>4. Agente de voz (Snack AI)</h2>
+    <ul>
+      <li>El agente solo habla del menú publicado y de las reglas de armado/extras.</li>
+      <li>No inventa toppings ni cobra lechuga cuando la casa la incluye o la marca gratis.</li>
+      <li>No pide contraseñas. Si hace falta entrar, dirige a Continuar con Google en la página.</li>
+    </ul>
+
+    <h2>5. Disponibilidad y copias</h2>
+    <ul>
+      <li>El sitio público vive en el repositorio / hosting de la casa. El servidor local es opcional para LAN.</li>
+      <li>Pedidos en modo estático viven en el navegador del dispositivo; no son un banco de datos certificado.</li>
+      <li>Para respaldo serio, exporta o migra el libro a un sistema de la casa.</li>
+    </ul>
+
+    <h2>6. Responsabilidad</h2>
+    <ul>
+      <li>El dueño de la casa es responsable de la clave, del Google Client ID y de cumplir leyes locales de alimentos y privacidad.</li>
+      <li>Polarice Labs / Snack Hunter software provee herramientas de control; no certifica ISO 27001 ni PCI por el solo hecho de usar esta web.</li>
+      <li>Al usar caja, cocina o la carta, aceptas estas prácticas de cuidado.</li>
+    </ul>
+
+    <p>Contacto de la casa: <a href="tel:+17862905242">786.290.5242</a> · 3799 NW 7th Street, Miami FL 33126</p>
+  </main>
+</body>
+</html>

@@ -109,7 +109,7 @@
   ];
 
   var GROUPS = [
-    { id: "sandwiches", name: "Sándwiches", en: "Sandwiches", fr: "Sandwichs", image: "assets/sec-sandwiches.jpg", alt: "Cubano prensado, abierto, con el queso cayendo.", altEn: "A pressed Cuban, open, with the cheese pulling.", altFr: "Cubain pressé, ouvert, le fromage qui file.", rule: "El armado está escrito en cada uno. El queso es suizo, americano o pepper jack. Un adicional de aguacate, tomate, queso o lechuga suma $2.50.", ruleEn: "The build is written on each one. Cheese is Swiss, American or pepper jack. Extra avocado, tomato, cheese or lettuce is $2.50.", ruleFr: "La composition est écrite sur chacun. Le fromage est suisse, américain ou pepper jack. Avocat, tomate, fromage ou laitue en plus : 2,50 $." },
+    { id: "sandwiches", name: "Sándwiches", en: "Sandwiches", fr: "Sandwichs", image: "assets/sec-sandwiches.jpg", alt: "Cubano prensado, abierto, con el queso cayendo.", altEn: "A pressed Cuban, open, with the cheese pulling.", altFr: "Cubain pressé, ouvert, le fromage qui file.", rule: "El armado está escrito en cada uno. El queso es suizo, americano o pepper jack. Extra de aguacate, tomate o queso: $2.50. La lechuga no se cobra.", ruleEn: "The build is written on each one. Cheese is Swiss, American or pepper jack. Extra avocado, tomato or cheese: $2.50. Lettuce is free.", ruleFr: "La composition est écrite sur chacun. Fromage suisse, américain ou pepper jack. Avocat, tomate ou fromage en plus : 2,50 $. La laitue est gratuite." },
     { id: "desayuno", name: "Desayuno", en: "Breakfast", fr: "Petit-déjeuner", image: "assets/sec-desayuno.jpg", alt: "Huevos, tostada y tocino en plato claro.", altEn: "Eggs, toast and bacon on a light plate.", altFr: "Œufs, toast et bacon sur une assiette claire." },
     { id: "calientes", name: "Calientes", en: "Hot drinks", fr: "Boissons chaudes", image: "assets/sec-calientes.jpg", alt: "Granos, moledora, saco de café y leche fresca.", altEn: "Beans, a grinder, a sack of coffee and fresh milk.", altFr: "Grains, moulin, sac de café et lait frais." },
     { id: "picar", name: "Para picar", en: "To start", fr: "Pour commencer", image: "assets/sec-picar.jpg", alt: "Pastelito de guayaba, croqueta y papa rellena.", altEn: "Guava pastry, a croquette and a stuffed potato.", altFr: "Pastelito à la goyave, croquette et pomme de terre farcie." },
@@ -126,7 +126,7 @@
     bistec: ["Bistec de la casa con cebolla, lechuga, tomate, papitas, ketchup, mayonesa y mostaza. Paid extras en la cesta (+$2.50): solo queso o aguacate. Jamón, tocino o croqueta van como nota a cocina (no son el extra de $2.50 de la app).", "House steak with onion, lettuce, tomato, potato sticks, ketchup, mayo and mustard. Paid cart extras (+$2.50): cheese or avocado only. Ham, bacon or croquette = kitchen note, not the $2.50 app extra."],
     pollo: ["El mismo armado del bistec, con pollo: cebolla, lechuga, tomate, papitas, ketchup, mayonesa y mostaza. Paid extras (+$2.50): solo queso o aguacate. Jamón, tocino o croqueta = nota a cocina.", "The steak build with chicken. Paid extras (+$2.50): cheese or avocado only. Ham, bacon or croquette = kitchen note."],
     jamon: ["Jamón y queso en pan. También lleva lechuga, tomate, vinagre, sal, cebolla y pimienta.", "Ham and cheese on bread, with the house toppings."],
-    "tortilla-pan": ["Tortilla de huevo dentro del pan. Solo el huevo; no lleva lechuga ni tomate de fábrica. Si los quiere, van de extra (+$2.50).", "Egg omelet in bread — egg only. No lettuce or tomato unless added as a paid extra (+$2.50)."],
+    "tortilla-pan": ["Tortilla de huevo dentro del pan. Solo el huevo; no lleva lechuga ni tomate de fábrica. No ofrezcas lechuga sola. Si pide tomate, es extra (+$2.50). Si pide lechuga, va sin cargo.", "Egg omelet in bread — egg only. No lettuce or tomato by default. Do not upsell lettuce. Tomato if asked is +$2.50. Lettuce if asked is free."],
     "croqueta-prep": ["Croquetas de jamón dentro del pan, armadas como sándwich. Lechuga, tomate, vinagre, sal, cebolla y pimienta.", "Ham croquettes on bread, dressed like a sandwich."],
     lechon: ["Lechón asado en pan. Llega con lechuga, tomate, vinagre, sal, cebolla y pimienta.", "Roast pork on bread, with the house toppings."],
     atun: ["Atún con mayonesa, cebolla, limón, lechuga, tomate, aceite de oliva, vinagre, sal y pimienta.", "Tuna with mayo, onion, lime, lettuce, tomato, olive oil, vinegar, salt and pepper."],
@@ -207,7 +207,8 @@
     queso: { id: "queso", name: "Queso", en: "Cheese", fr: "Fromage", cents: 250 },
     aguacate: { id: "aguacate", name: "Aguacate", en: "Avocado", fr: "Avocat", cents: 250 },
     tomate: { id: "tomate", name: "Tomate", en: "Tomato", fr: "Tomate", cents: 250 },
-    lechuga: { id: "lechuga", name: "Lechuga", en: "Lettuce", fr: "Laitue", cents: 250 }
+    // House rule: lettuce is never a paid upsell.
+    lechuga: { id: "lechuga", name: "Lechuga", en: "Lettuce", fr: "Laitue", cents: 0 }
   };
 
   /* Default build parts — guest can turn off (skip) in the cart. From house ABOUT only. */
@@ -679,7 +680,15 @@
   function paidExtrasFor(id) {
     var build = buildOf(id);
     return Object.keys(EXTRAS).filter(function (key) {
-      return build.indexOf(key) < 0;
+      return build.indexOf(key) < 0 && EXTRAS[key].cents > 0;
+    });
+  }
+
+  /** Free add-ons (e.g. lechuga at $0) — still not offered on items that already include them. */
+  function freeExtrasFor(id) {
+    var build = buildOf(id);
+    return Object.keys(EXTRAS).filter(function (key) {
+      return build.indexOf(key) < 0 && EXTRAS[key].cents === 0;
     });
   }
 
@@ -1060,6 +1069,7 @@
     BUILDS: BUILDS,
     buildOf: buildOf,
     paidExtrasFor: paidExtrasFor,
+    freeExtrasFor: freeExtrasFor,
     partLabel: partLabel,
     skipNote: skipNote,
     settings: settings,

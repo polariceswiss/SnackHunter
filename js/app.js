@@ -137,14 +137,25 @@
         : "";
       var paidKeys = typeof SH.paidExtrasFor === "function"
         ? SH.paidExtrasFor(line.id)
-        : Object.keys(SH.EXTRAS).filter(function (key) { return build.indexOf(key) < 0; });
-      var extras = item.extra && paidKeys.length
-        ? '<p class="build-label">' + tr("Extras +$2.50 (solo lo que no trae)", "Extras +$2.50 (only what’s not included)", "Extras +2,50 $ (seulement le surplus)") + "</p>" +
+        : Object.keys(SH.EXTRAS).filter(function (key) { return build.indexOf(key) < 0 && SH.EXTRAS[key].cents > 0; });
+      var freeKeys = typeof SH.freeExtrasFor === "function"
+        ? SH.freeExtrasFor(line.id)
+        : Object.keys(SH.EXTRAS).filter(function (key) { return build.indexOf(key) < 0 && SH.EXTRAS[key].cents === 0; });
+      var extras = "";
+      if (item.extra && paidKeys.length) {
+        extras += '<p class="build-label">' + tr("Extras +$2.50 (solo lo que no trae)", "Extras +$2.50 (only what’s not included)", "Extras +2,50 $ (seulement le surplus)") + "</p>" +
           '<div class="extras">' + paidKeys.map(function (key) {
             var extra = SH.EXTRAS[key];
             return '<button type="button" data-x="' + key + '" class="' + (line[key] ? "is-on" : "") + '">' + tr(extra.name, extra.en, extra.fr) + " " + SH.money(extra.cents) + "</button>";
-          }).join("") + "</div>"
-        : "";
+          }).join("") + "</div>";
+      }
+      if (item.extra && freeKeys.length) {
+        extras += '<p class="build-label">' + tr("Sin cargo", "No charge", "Sans frais") + "</p>" +
+          '<div class="extras">' + freeKeys.map(function (key) {
+            var extra = SH.EXTRAS[key];
+            return '<button type="button" data-x="' + key + '" class="is-free ' + (line[key] ? "is-on" : "") + '">' + tr(extra.name, extra.en, extra.fr) + " · " + tr("gratis", "free", "gratuit") + "</button>";
+          }).join("") + "</div>";
+      }
       return (
         '<article class="cart-line" data-i="' + index + '"><h3>' + tr(item.name, item.en, item.fr) + '</h3><span class="line-price">' + SH.money(SH.lineCents(line)) + "</span>" +
         '<div class="qty"><button type="button" data-q="-1" aria-label="' + tr("Quitar este", "Remove this one", "Retirer celui-ci") + '">–</button><span>' + line.qty + '</span><button type="button" data-q="1" aria-label="' + tr("Otro igual, para armarlo aparte", "Another one, built on its own", "Un autre pareil, monté à part") + '">+</button></div>' +
@@ -513,27 +524,47 @@
       mostrador: tr("En el mostrador", "At the counter", "Au comptoir")
     }[order.pay];
     var items = (order.items || []).map(function (line) {
-      return "<li><span>" + (line.qty || 1) + "× " + (line.name || line.id) +
-        (line.note ? " <em>" + line.note + "</em>" : "") +
-        "</span><span>" + SH.money(line.cents || 0) + "</span></li>";
+      return '<li class="ticket-line">' +
+        '<div class="ticket-line-main">' +
+          '<strong>' + (line.qty || 1) + "× " + (line.name || line.id) + "</strong>" +
+          (line.note ? '<span class="ticket-note">' + line.note + "</span>" : "") +
+        "</div>" +
+        '<span class="ticket-line-price">' + SH.money(line.cents || 0) + "</span>" +
+      "</li>";
     }).join("");
     var feeLine = order.fee
       ? "<div><span>" + tr("Carrito", "Cart fee", "Chariot") + "</span><span>" + SH.money(order.fee) + "</span></div>"
       : "";
+    var when = "";
+    try {
+      when = new Date(order.created || Date.now()).toLocaleString(langCode() === "en" ? "en-US" : langCode() === "fr" ? "fr-FR" : "es", {
+        weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit"
+      });
+    } catch (e) {}
     document.getElementById("ticket-body").innerHTML =
-      '<div class="ticket"><p class="eyebrow">' + tr("Pedido", "Order", "Commande") + "</p><em>" + order.id + "</em>" +
-      "<p>" + (order.service === "carrito"
-        ? tr("El carrito sale hacia ", "The cart leaves for ", "Le chariot part vers ") + where + tr(". Unos ", ". About ", ". Environ ") + order.eta + tr(" minutos.", " minutes.", " minutes.")
-        : tr("Lo recoges en la casa. ", "You pick it up at the house. ", "Tu retires à la maison. ") + where + ".") + "</p>" +
-      "<p>" + how + "</p>" +
-      "<p>" + tr("A nombre de ", "Under the name ", "Au nom de ") + order.guest.name + ".</p>" +
-      (items ? '<ul class="ticket-items">' + items + "</ul>" : "") +
-      '<div class="ticket-bill">' +
-        "<div><span>" + tr("Carta", "Food", "Carte") + "</span><span>" + SH.money(order.sub || 0) + "</span></div>" +
-        feeLine +
-        "<div><span>" + tr("Impuesto", "Tax", "Taxe") + "</span><span>" + SH.money(order.tax || 0) + "</span></div>" +
-        "<div class='ticket-due'><strong>" + tr("Total", "Total", "Total") + "</strong><strong>" + SH.money(order.total) + "</strong></div>" +
-      "</div></div>";
+      '<div class="ticket ticket-comal">' +
+        '<div class="ticket-brand">' +
+          '<img src="assets/logo-circle.png" alt="" width="54" height="54">' +
+          '<div><p class="ticket-house">Snack Hunter</p><p class="ticket-sub">Cafeteria · Miami</p></div>' +
+        "</div>" +
+        '<div class="ticket-rule" aria-hidden="true"></div>' +
+        '<p class="ticket-kicker">' + tr("Tu comanda", "Your ticket", "Ta commande") + "</p>" +
+        '<p class="ticket-id">' + order.id + "</p>" +
+        (when ? '<p class="ticket-when">' + when + "</p>" : "") +
+        '<p class="ticket-guest">' + tr("A nombre de ", "Under ", "Au nom de ") + "<b>" + (order.guest && order.guest.name ? order.guest.name : "") + "</b></p>" +
+        '<p class="ticket-route">' + (order.service === "carrito"
+          ? tr("El carrito sale hacia ", "Cart headed to ", "Le chariot part vers ") + where + tr(". Unos ", ". About ", ". Environ ") + order.eta + tr(" min.", " min.", " min.")
+          : tr("Recoges en la casa · ", "Pickup at the house · ", "Retrait à la maison · ") + where) + "</p>" +
+        '<p class="ticket-pay">' + how + "</p>" +
+        (items ? '<ul class="ticket-items">' + items + "</ul>" : "") +
+        '<div class="ticket-bill">' +
+          "<div><span>" + tr("Carta", "Food", "Carte") + "</span><span>" + SH.money(order.sub || 0) + "</span></div>" +
+          feeLine +
+          "<div><span>" + tr("Impuesto", "Tax", "Taxe") + "</span><span>" + SH.money(order.tax || 0) + "</span></div>" +
+          "<div class='ticket-due'><strong>" + tr("Total", "Total", "Total") + "</strong><strong>" + SH.money(order.total) + "</strong></div>" +
+        "</div>" +
+        '<p class="ticket-foot">' + tr("Gracias. La plancha ya tiene tu nombre.", "Thanks. The grill already has your name.", "Merci. La plancha a déjà ton nom.") + "</p>" +
+      "</div>";
     showView("ticket");
   }
 

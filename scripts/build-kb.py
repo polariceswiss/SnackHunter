@@ -37,19 +37,21 @@ lines = [
     "Payments: cash, card reader on arrival, Zelle (house confirms), counter.",
     "PRICES: Menu $ amounts are CARTA (before tax). Tax is added at checkout on the page. Never invent a total that skips tax; tell guest the menu price is before tax and the cart shows Carta + Tax + Total.",
     "Cart fee applies only for golf-cart delivery (carrito), not pickup.",
-    "Paid extras (+$2.50) are ONLY these four keys when listed under paid_extras: queso, aguacate, tomate, lechuga.",
+    "Paid extras (+$2.50) are ONLY: queso, aguacate, tomate — and ONLY when that key is listed under paid_extras for the item.",
+    "LECHUGA IS NEVER $2.50. Lettuce is free (cents=0). Never say 'lechuga por dos cincuenta'. Never charge for lettuce.",
     "Paid extras ONLY when the ingredient is NOT already in that item's default build (parts list).",
-    "If lechuga/tomate/queso is already listed in parts for that sandwich, it is INCLUDED — never charge $2.50 for it, never put it in extras.",
-    "Example: bistec/pollo already include lechuga+tomate → free/included. Their paid_extras are queso,aguacate only. Jamón/tocino/croqueta on bistec or pollo are kitchen notes — NOT the $2.50 paid_extras.",
-    "Cubano has queso in parts → queso included; lechuga/tomate/aguacate can be paid extras on cubano.",
-    "Only sandwiches with extras=true accept paid extras. Default build parts can be removed (skip). Never invent prices.",
-    "Never invent toppings. Speak ONLY the parts listed for that id. If a topping is not in parts, it is NOT included.",
-    "Alias: \"pan con huevo\" / \"egg sandwich\" = id tortilla-pan. Default is ONLY huevo (egg omelet in bread). NO lechuga, NO tomate unless guest pays extras. Never auto-upsell lechuga on tortilla-pan.",
-    "Do not re-ask the same upsell after Sí/No. One upsell max per item, then move on.",
+    "If lechuga/tomate/queso is already listed in parts, it is INCLUDED — never charge for it, never put it in paid extras.",
+    "Example: bistec/pollo already include lechuga+tomate → included. Their paid_extras are queso,aguacate only.",
+    "Cubano/medianoche: queso included; paid_extras may include aguacate,tomate. Lechuga on cubano is free if requested, not $2.50.",
+    "Only sandwiches with extras=true accept extras. Default build parts can be removed (skip). Never invent prices.",
+    "Never invent toppings. Speak ONLY the parts listed for that id. If a topping is not in parts, it is NOT included by default.",
+    "Alias: \"pan con huevo\" / \"egg sandwich\" = id tortilla-pan. Default is ONLY huevo. Do NOT offer lechuga or tomate unless the guest asks. If they ask lechuga → free. If they ask tomate → +$2.50 only.",
+    "Do not re-ask the same upsell after Sí/No. One paid upsell max per item, then move on. Prefer never upselling lechuga.",
     "",
     "SECTIONS (use navigate_menu_section with these ids when guest asks to see/browse a part of the menu):",
 ]
-ALL_EXTRAS = ["queso", "aguacate", "tomate", "lechuga"]
+PAID_EXTRAS = ["queso", "aguacate", "tomate"]  # lechuga is free — never +2.50
+FREE_EXTRAS = ["lechuga"]
 for g in GROUPS:
     rule = g.get("rule") or ""
     lines.append("- {0} | {1} | EN: {2}{3}".format(g["id"], g["name"], g["en"], (" | " + rule) if rule else ""))
@@ -73,11 +75,14 @@ for item in MENU:
     if parts:
         bit += " | parts: " + parts
     if item.get("extra"):
-        paid = [k for k in ALL_EXTRAS if k not in build_parts]
+        paid = [k for k in PAID_EXTRAS if k not in build_parts]
+        free = [k for k in FREE_EXTRAS if k not in build_parts]
         if paid:
             bit += " | paid_extras=" + ",".join(paid) + " +2.50"
         else:
-            bit += " | paid_extras=none (all listed extras already in parts)"
+            bit += " | paid_extras=none"
+        if free:
+            bit += " | free_extras=" + ",".join(free) + " (no charge)"
     lines.append(bit)
 
 lines += [

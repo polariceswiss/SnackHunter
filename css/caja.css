@@ -129,6 +129,8 @@ input {
 .book { background: var(--paper); color: var(--ink); }
 .book input { color: var(--ink); border-bottom-color: var(--line); }
 .note { max-width: 38rem; font-family: var(--serif); font-style: italic; }
+.pin-security { margin: 0.35rem 0 0.6rem; font-size: 0.95rem; opacity: 0.85; }
+.pin-security a { color: var(--mustard); }
 .check { text-transform: none; letter-spacing: 0; font-size: 1rem; display: flex; gap: 0.5rem; align-items: center; }
 #prices { display: grid; gap: 0.35rem; margin: 1rem 0; }
 .price-row {
