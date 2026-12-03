@@ -17,7 +17,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <link rel="preload" href="assets/load-hunter.mp4?v=13" as="video" type="video/mp4">
   <link rel="stylesheet" href="css/styles.css?v=48">
-  <link rel="stylesheet" href="css/order.css?v=41">
+  <link rel="stylesheet" href="css/order.css?v=42">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -437,9 +437,9 @@
           <div id="cart-lines"></div>
           <div class="totals">
             <div><span data-i18n="subtotal">Carta</span><span id="sum-sub">$0</span></div>
-            <div><span data-i18n="cartFee">Carrito</span><span id="sum-fee">$0</span></div>
-            <div><span>Tax</span><span id="sum-tax">$0</span></div>
-            <div><strong>Total</strong><strong id="sum-total">$0</strong></div>
+            <div id="sum-fee-row"><span data-i18n="cartFee">Carrito</span><span id="sum-fee">$0</span></div>
+            <div><span id="sum-tax-label">Impuesto</span><span id="sum-tax">$0</span></div>
+            <div><strong data-i18n="due">A pagar</strong><strong id="sum-total">$0</strong></div>
           </div>
           <div class="drawer-actions">
             <button class="btn btn-solid" id="to-check" type="button" data-i18n="order">Pedir</button>
@@ -467,6 +467,7 @@
           <button class="choice" type="button" data-pay="mostrador"><b data-i18n="counter">Mostrador</b><small data-i18n="counterSub">Al recoger</small></button>
         </div>
         <p class="drop-read" id="zelle-line" hidden></p>
+        <p class="pay-break" id="pay-break"></p>
         <p class="pay-total"><span data-i18n="due">A pagar</span><strong id="pay-total">$0</strong></p>
         <p class="google-note" id="check-error"></p>
         <div class="drawer-actions">
@@ -523,8 +524,8 @@
   <script>window.MAP = window.L;</script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="js/i18n.js?v=11"></script>
-  <script src="js/house.js?v=22"></script>
-  <script src="js/app.js?v=33"></script>
+  <script src="js/house.js?v=23"></script>
+  <script src="js/app.js?v=34"></script>
   <script src="js/main.js?v=17"></script>
   <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
   <script src="js/voice.js?v=8"></script>

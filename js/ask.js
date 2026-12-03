@@ -300,9 +300,9 @@
   function tax() {
     var pct = Math.round(SH.settings().tax * 1000) / 10;
     return say(
-      "Al pedir, el tax de la caja es " + pct + "%.",
-      "At checkout, the tax on the register is " + pct + "%.",
-      "À la caisse, la taxe est de " + pct + " %."
+      "Los precios de la carta van sin impuesto. En la cesta se ve Carta + impuesto (" + pct + "%) + total a pagar.",
+      "Menu prices are before tax. In the cart you see Food + tax (" + pct + "%) + amount due.",
+      "Les prix de la carte sont hors taxe. Dans le panier : Carte + taxe (" + pct + " %) + total."
     );
   }
 

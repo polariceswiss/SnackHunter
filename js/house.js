@@ -123,8 +123,8 @@
   var ABOUT = {
     cubano: ["Lechón, jamón, queso, mayonesa, mostaza y pepinillo. El queso es suizo, americano o pepper jack. Se prensa hasta que el pan cruje.", "Pulled pork, ham, cheese, mayo, mustard and pickles. Cheese is Swiss, American or pepper jack. Pressed."],
     medianoche: ["El mismo armado del cubano, en pan de huevo: lechón, jamón, queso, mayonesa, mostaza y pepinillo. También pasa por la prensa.", "The Cuban build on egg bread: pulled pork, ham, cheese, mayo, mustard and pickles. Pressed."],
-    bistec: ["Bistec de la casa con cebolla, lechuga, tomate, papitas, ketchup, mayonesa y mostaza. Se le puede sumar jamón, queso, tocino, aguacate o croqueta.", "House steak with onion, lettuce, tomato, potato sticks, ketchup, mayo and mustard. Ham, cheese, bacon, avocado or a croquette can be added."],
-    pollo: ["El mismo armado del bistec, con pollo: cebolla, lechuga, tomate, papitas, ketchup, mayonesa y mostaza. También se le suma jamón, queso, tocino, aguacate o croqueta.", "The steak build, with chicken: onion, lettuce, tomato, potato sticks, ketchup, mayo and mustard. Ham, cheese, bacon, avocado or a croquette can be added."],
+    bistec: ["Bistec de la casa con cebolla, lechuga, tomate, papitas, ketchup, mayonesa y mostaza. Paid extras en la cesta (+$2.50): solo queso o aguacate. Jamón, tocino o croqueta van como nota a cocina (no son el extra de $2.50 de la app).", "House steak with onion, lettuce, tomato, potato sticks, ketchup, mayo and mustard. Paid cart extras (+$2.50): cheese or avocado only. Ham, bacon or croquette = kitchen note, not the $2.50 app extra."],
+    pollo: ["El mismo armado del bistec, con pollo: cebolla, lechuga, tomate, papitas, ketchup, mayonesa y mostaza. Paid extras (+$2.50): solo queso o aguacate. Jamón, tocino o croqueta = nota a cocina.", "The steak build with chicken. Paid extras (+$2.50): cheese or avocado only. Ham, bacon or croquette = kitchen note."],
     jamon: ["Jamón y queso en pan. También lleva lechuga, tomate, vinagre, sal, cebolla y pimienta.", "Ham and cheese on bread, with the house toppings."],
     "tortilla-pan": ["Tortilla de huevo dentro del pan. Solo el huevo; no lleva lechuga ni tomate de fábrica. Si los quiere, van de extra (+$2.50).", "Egg omelet in bread — egg only. No lettuce or tomato unless added as a paid extra (+$2.50)."],
     "croqueta-prep": ["Croquetas de jamón dentro del pan, armadas como sándwich. Lechuga, tomate, vinagre, sal, cebolla y pimienta.", "Ham croquettes on bread, dressed like a sandwich."],
@@ -423,8 +423,8 @@
   var FR_ABOUT = {
     cubano: "Porc rôti, jambon, fromage, mayonnaise, moutarde et cornichon. Le fromage est suisse, américain ou pepper jack. Pressé jusqu'à ce que le pain croustille.",
     medianoche: "Le même cubain, dans un pain brioché : porc rôti, jambon, fromage, mayonnaise, moutarde et cornichon. Il passe aussi à la presse.",
-    bistec: "Steak de la maison avec oignon, laitue, tomate, frites, ketchup, mayonnaise et moutarde. On peut ajouter jambon, fromage, bacon, avocat ou une croquette.",
-    pollo: "Le même assemblage que le steak, au poulet : oignon, laitue, tomate, frites, ketchup, mayonnaise et moutarde. Jambon, fromage, bacon, avocat ou croquette en plus.",
+    bistec: "Steak de la maison avec oignon, laitue, tomate, frites, ketchup, mayonnaise et moutarde. Extras payants (+2,50 $) : fromage ou avocat seulement. Jambon, bacon ou croquette = note cuisine.",
+    pollo: "Le même assemblage au poulet. Extras payants (+2,50 $) : fromage ou avocat seulement. Jambon, bacon ou croquette = note cuisine.",
     jamon: "Jambon et fromage dans le pain, avec laitue, tomate, vinaigre, sel, oignon et poivre.",
     "tortilla-pan": "Omelette dans le pain — seulement l'œuf. Pas de laitue ni de tomate sauf en extra (+2,50 $).",
     "croqueta-prep": "Croquettes au jambon dans le pain, habillées comme un sandwich.",

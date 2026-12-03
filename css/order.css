@@ -652,6 +652,13 @@ html.nav-open .ask-panel { display: none; }
   gap: 1rem;
 }
 
+.pay-break {
+  margin: 0.35rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted);
+  line-height: 1.35;
+}
+
 .totals strong {
   font-family: var(--display);
   font-size: 1.4rem;
@@ -779,6 +786,49 @@ html.nav-open .ask-panel { display: none; }
   font-size: 2.4rem;
   font-style: italic;
   letter-spacing: -0.04em;
+}
+
+.ticket-items {
+  list-style: none;
+  margin: 0.85rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.ticket-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.75rem;
+  font-size: 0.95rem;
+}
+
+.ticket-items em {
+  font-family: var(--serif);
+  font-size: 0.88rem;
+  font-style: italic;
+  color: var(--muted);
+  display: block;
+}
+
+.ticket-bill {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed rgba(20, 17, 14, 0.2);
+  display: grid;
+  gap: 0.3rem;
+}
+
+.ticket-bill > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.95rem;
+}
+
+.ticket-bill .ticket-due {
+  margin-top: 0.25rem;
+  font-size: 1.15rem;
 }
 
 .google-btn,

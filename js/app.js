@@ -155,8 +155,21 @@
     document.getElementById("sum-fee").textContent = SH.money(bill.fee);
     document.getElementById("sum-tax").textContent = SH.money(bill.tax);
     document.getElementById("sum-total").textContent = SH.money(bill.total);
+    var feeRow = document.getElementById("sum-fee-row");
+    if (feeRow) feeRow.hidden = !bill.fee;
+    var taxPct = document.getElementById("sum-tax-label");
+    if (taxPct) {
+      var pct = Math.round(SH.settings().tax * 1000) / 10;
+      taxPct.textContent = tr("Impuesto", "Tax", "Taxe") + " (" + pct + "%)";
+    }
     var payTotal = document.getElementById("pay-total");
     if (payTotal) payTotal.textContent = SH.money(bill.total);
+    var payBreak = document.getElementById("pay-break");
+    if (payBreak) {
+      payBreak.textContent = tr("Carta", "Food", "Carte") + " " + SH.money(bill.sub) +
+        (bill.fee ? " · " + tr("Carrito", "Cart fee", "Chariot") + " " + SH.money(bill.fee) : "") +
+        " · " + tr("Impuesto", "Tax", "Taxe") + " " + SH.money(bill.tax);
+    }
     var count = lines.reduce(function (n, line) { return n + line.qty; }, 0);
     document.querySelectorAll("[data-count]").forEach(function (node) {
       node.textContent = String(count);
@@ -165,7 +178,8 @@
     var bar = document.getElementById("ticket-bar");
     if (bar) {
       bar.hidden = count === 0;
-      bar.querySelector("[data-bar-total]").textContent = SH.money(bill.sub);
+      // Bar shows amount due (with tax). Line items / Carta stay pre-tax.
+      bar.querySelector("[data-bar-total]").textContent = SH.money(bill.total);
     }
     paintPay();
   }
@@ -454,13 +468,28 @@
       tarjeta: tr("Tarjeta al llegar", "Card on arrival", "Carte à l'arrivée"),
       mostrador: tr("En el mostrador", "At the counter", "Au comptoir")
     }[order.pay];
+    var items = (order.items || []).map(function (line) {
+      return "<li><span>" + (line.qty || 1) + "× " + (line.name || line.id) +
+        (line.note ? " <em>" + line.note + "</em>" : "") +
+        "</span><span>" + SH.money(line.cents || 0) + "</span></li>";
+    }).join("");
+    var feeLine = order.fee
+      ? "<div><span>" + tr("Carrito", "Cart fee", "Chariot") + "</span><span>" + SH.money(order.fee) + "</span></div>"
+      : "";
     document.getElementById("ticket-body").innerHTML =
       '<div class="ticket"><p class="eyebrow">' + tr("Pedido", "Order", "Commande") + "</p><em>" + order.id + "</em>" +
       "<p>" + (order.service === "carrito"
         ? tr("El carrito sale hacia ", "The cart leaves for ", "Le chariot part vers ") + where + tr(". Unos ", ". About ", ". Environ ") + order.eta + tr(" minutos.", " minutes.", " minutes.")
         : tr("Lo recoges en la casa. ", "You pick it up at the house. ", "Tu retires à la maison. ") + where + ".") + "</p>" +
-      "<p>" + how + " · " + SH.money(order.total) + "</p>" +
-      "<p>" + tr("A nombre de ", "Under the name ", "Au nom de ") + order.guest.name + ".</p></div>";
+      "<p>" + how + "</p>" +
+      "<p>" + tr("A nombre de ", "Under the name ", "Au nom de ") + order.guest.name + ".</p>" +
+      (items ? '<ul class="ticket-items">' + items + "</ul>" : "") +
+      '<div class="ticket-bill">' +
+        "<div><span>" + tr("Carta", "Food", "Carte") + "</span><span>" + SH.money(order.sub || 0) + "</span></div>" +
+        feeLine +
+        "<div><span>" + tr("Impuesto", "Tax", "Taxe") + "</span><span>" + SH.money(order.tax || 0) + "</span></div>" +
+        "<div class='ticket-due'><strong>" + tr("Total", "Total", "Total") + "</strong><strong>" + SH.money(order.total) + "</strong></div>" +
+      "</div></div>";
     showView("ticket");
   }
 
