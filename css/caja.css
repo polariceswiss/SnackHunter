@@ -782,6 +782,26 @@ input {
 .dash-empty { margin: 0.4rem 0 0.8rem; }
 .ticket-kitchen { margin: 0.25rem 0 0; font-size: 0.88rem; }
 .ticket-kitchen.is-ok { color: #9fd4ae; }
+.ticket-kitchen.ready-chip {
+  margin-top: 0.45rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.65rem;
+  background: rgba(90, 150, 110, 0.18);
+  border: 1px solid rgba(90, 150, 110, 0.45);
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.dish-parts-list {
+  margin: 0.3rem 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.12rem;
+}
+.dish-parts-list li {
+  font-size: 0.82rem;
+  color: rgba(243, 238, 230, 0.62);
+}
 .ticket-kitchen.is-notes { color: #ffb087; font-family: var(--serif); font-style: italic; }
 .badge-notes { color: #ffb087; border-color: rgba(232, 145, 58, 0.5); background: rgba(232, 145, 58, 0.1); }
 @keyframes live-pulse {

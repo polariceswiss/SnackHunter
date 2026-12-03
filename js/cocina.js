@@ -498,11 +498,13 @@
 
   function itemLines(order) {
     return (order.items || []).map(function (line) {
+      var parts = buildBits(line);
       return {
         name: (line.qty || 1) + "× " + (line.name || line.id || ""),
         note: line.note || "",
-        expand: lineNeedsExpand(line),
-        parts: buildBits(line),
+        // Kitchen always sees build list vertical — never a horizontal · row.
+        expand: true,
+        parts: parts,
         id: line.id
       };
     });
@@ -597,7 +599,10 @@
       allergyNode.textContent = allergy;
     }
     $("flash-items").innerHTML = renderItems(itemLines(order), true);
-    $("flash-total").textContent = money(order.total);
+    if ($("flash-total")) {
+      $("flash-total").textContent = "";
+      $("flash-total").hidden = true;
+    }
     $("flash").hidden = false;
     if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
     if (canAutoPrint() && !printed[order.id]) {
@@ -661,7 +666,7 @@
         '<p class="dish-preview">' + preview + "</p>" +
         '<p class="meta stamp">' + escapeHtml(stamp || when(order)) + (prep ? " · prep " + escapeHtml(prep) : "") + "</p>" +
         '<p class="meta soft">' + lines.length + (lines.length === 1 ? " ítem" : " ítems") +
-          " · " + escapeHtml(where(order)) + " · " + money(order.total) + "</p>" +
+          " · " + escapeHtml(where(order)) + "</p>" +
         (allergy && !open ? '<p class="allergy-banner is-compact">' + escapeHtml(allergy) + "</p>" : "") +
         '<button type="button" class="expand-btn" data-expand="' + order.id + '" aria-expanded="' + (open ? "true" : "false") + '">' +
           (open ? "Cerrar detalle" : "Ver pedido") +
@@ -776,14 +781,15 @@
       });
       parts.push(bytes(0x1d, 0x21, 0x00));
       if (row.note) wrapPrint("  " + row.note, cols).forEach(function (line) { parts.push(bytes(line + "\n")); });
-      if (row.expand && row.parts && row.parts.length) {
+      if (row.parts && row.parts.length) {
         row.parts.forEach(function (part) {
           wrapPrint("  + " + part, cols).forEach(function (line) { parts.push(bytes(line + "\n")); });
         });
       }
       parts.push(bytes("\n"));
     });
-    parts.push(bytes(rule), bytes("TOTAL  " + money(order.total) + "\n\n\n"));
+    // Cocina ticket: no price — only the comanda.
+    parts.push(bytes(rule), bytes("\n\n"));
     if (cfg.autoCut) parts.push(bytes(0x1d, 0x56, 0x00));
     var total = 0; parts.forEach(function (p) { total += p.length; });
     var out = new Uint8Array(total); var o = 0;
@@ -801,7 +807,7 @@
     var items = itemLines(order).map(function (row) {
       var extras = "";
       if (row.note) extras += "<div class='note'>" + escapeHtml(row.note) + "</div>";
-      if (row.expand && row.parts && row.parts.length) {
+      if (row.parts && row.parts.length) {
         extras += "<ul class='parts'>" + row.parts.map(function (p) {
           return "<li>+ " + escapeHtml(p) + "</li>";
         }).join("") + "</ul>";
@@ -826,18 +832,16 @@
       "ol>li:last-child{border-bottom:0;margin-bottom:0}" +
       "b{display:block;font-size:14px;line-height:1.25}" +
       ".note{margin-top:3px;font-size:12px;opacity:.8}" +
-      ".parts{margin:3px 0 0;padding:0 0 0 0;list-style:none;font-size:11px;opacity:.7}" +
-      ".parts li{margin:1px 0}" +
-      ".total{display:flex;justify-content:space-between;font-weight:800;margin-top:6px;font-size:13px}" +
+      ".parts{margin:3px 0 0;padding:0;list-style:none;font-size:11px;opacity:.7}" +
+      ".parts li{display:block;margin:2px 0}" +
       "</style></head><body>" +
       "<div class='brand'>SNACK HUNTER</div>" +
       "<div class='sub'>COMANDA DE COCINA</div>" +
       "<div class='oid'>" + escapeHtml(order.id || "") + "</div>" +
       "<div class='who'>" + escapeHtml(guest) + "</div>" +
-      "<div class='meta'>" + escapeHtml(stamp) + "<br>" + escapeHtml(where(order)) + " · " + escapeHtml(order.pay || "") + "</div>" +
+      "<div class='meta'>" + escapeHtml(stamp) + "<br>" + escapeHtml(where(order)) + "</div>" +
       (allergy ? "<div class='allergy'>" + escapeHtml(allergy) + "</div>" : "") +
       "<hr><ol>" + items + "</ol><hr>" +
-      "<div class='total'><span>TOTAL</span><span>" + money(order.total) + "</span></div>" +
       "<script>onload=function(){print()}<\/script></body></html>";
     return Promise.resolve();
   }
@@ -1138,7 +1142,7 @@
       var rid = ready.getAttribute("data-ready");
       leaveRail(rid, function () {
         moveToPending(rid);
-        switchView("pendientes");
+        // Stay on Cola (principal). Pendientes tab only updates its badge/count.
         var go = window.SH && typeof SH.markKitchenProgress === "function"
           ? SH.markKitchenProgress(rid, "lista", { kitchenResult: "ok", kitchenNote: "" })
           : SH.patchOrder(rid, {
@@ -1151,7 +1155,7 @@
           showStar("¡Listo!");
           return refresh();
         }).then(function () {
-          switchView("pendientes");
+          switchView("cola");
         });
       });
       return;
@@ -1184,7 +1188,6 @@
       closeNoteModal();
       leaveRail(nid, function () {
         moveToPending(nid);
-        switchView("pendientes");
         var go = window.SH && typeof SH.markKitchenProgress === "function"
           ? SH.markKitchenProgress(nid, "lista", { kitchenResult: "notes", kitchenNote: text })
           : SH.patchOrder(nid, {
@@ -1197,7 +1200,7 @@
           showStar("Con notas");
           return refresh();
         }).then(function () {
-          switchView("pendientes");
+          switchView("cola");
         });
       });
     });

@@ -505,7 +505,9 @@
           "</div>" +
           (row.note ? '<p class="dish-note">' + escapeHtml(row.note) + "</p>" : "") +
           (parts.length
-            ? '<p class="dish-parts">' + escapeHtml(parts.join(" · ")) + "</p>"
+            ? '<ul class="dish-parts-list">' + parts.map(function (p) {
+              return "<li>+ " + escapeHtml(p) + "</li>";
+            }).join("") + "</ul>"
             : '<p class="dish-parts">Sin desglose de ingredientes</p>') +
         "</li>"
       );
@@ -542,7 +544,8 @@
       kitchen = '<p class="ticket-kitchen is-notes">Cocina: ' + escapeHtml(order.kitchenNote) +
         (prepBit ? " · " + escapeHtml(prepBit) : "") + "</p>";
     } else if (order.status === "lista" || order.kitchenResult === "ok") {
-      kitchen = '<p class="ticket-kitchen is-ok">LISTO PARA CERRAR' +
+      kitchen = '<p class="ticket-kitchen is-ok ready-chip">' +
+        "Pedido " + escapeHtml(order.id) + " · " + escapeHtml(guest.name || "cliente") + " · LISTO" +
         (prepBit ? " · prep " + escapeHtml(prepBit) : "") + "</p>";
     } else if (order.status === "plancha" || order.kitchenResult === "prep") {
       kitchen = '<p class="ticket-kitchen is-prep">PREPARANDO' +
@@ -623,16 +626,11 @@
       if (boot || !prev || prev === sig) return;
       var name = (order.guest && order.guest.name) || order.id;
       if (order.status === "plancha") toast(name + " · preparando", "prep");
-      else if (order.kitchenResult === "notes") {
+      else if (order.kitchenResult === "notes" || order.status === "lista") {
         if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
-        showStar("¡Listo!");
-        toast(name + " · LISTO con notas — cierra el pedido", "notes");
-        switchTab("pedidos");
-      } else if (order.status === "lista") {
-        if (window.SH && typeof SH.playSfx === "function") SH.playSfx("ready");
-        showStar("¡Listo!");
-        toast(name + " · LISTO — cierra para liberar cocina", "ok");
-        switchTab("pedidos");
+        // Ready notice lives on the order card — not a full-screen burst.
+        toast(order.id + " · " + name + " · LISTO", order.kitchenResult === "notes" ? "notes" : "ok");
+        if (activeTab !== "pedidos") switchTab("pedidos");
       }
     });
   }
@@ -685,10 +683,20 @@
       return;
     }
     var hold = live.filter(function (o) { return !o.kitchenSent && o.status !== "lista"; });
+    var preparing = live.filter(function (o) { return o.kitchenSent && o.status === "plancha"; })
+      .sort(function (a, b) {
+        // Most recently put on plancha rises to the top.
+        return String(b.prepStartedAt || b.updatedAt || "").localeCompare(String(a.prepStartedAt || a.updatedAt || ""));
+      });
     var cooking = live.filter(function (o) {
-      return o.kitchenSent && o.status !== "lista";
+      return o.kitchenSent && o.status === "nueva";
+    }).sort(function (a, b) {
+      return String(a.kitchenSentAt || a.created || "").localeCompare(String(b.kitchenSentAt || b.created || ""));
     });
-    var ready = live.filter(function (o) { return o.status === "lista"; });
+    var ready = live.filter(function (o) { return o.status === "lista"; })
+      .sort(function (a, b) {
+        return String(b.readyAt || b.updatedAt || "").localeCompare(String(a.readyAt || a.updatedAt || ""));
+      });
     function lane(title, rows, tone) {
       if (!rows.length) return "";
       return (
@@ -700,8 +708,9 @@
     }
     box.innerHTML =
       lane("Listos — cierra para liberar cocina", ready, "ready") +
-      lane("Por despachar", hold, "hold") +
-      lane("En cocina", cooking, "prep");
+      lane("Preparando", preparing, "prep") +
+      lane("En cocina", cooking, "queue") +
+      lane("Por despachar", hold, "hold");
   }
 
   function startOfDay(d) {

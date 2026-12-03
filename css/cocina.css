@@ -534,6 +534,7 @@ html, body {
   gap: 0.12rem;
 }
 .parts-list li {
+  display: block !important;
   padding: 0 !important;
   border: 0 !important;
   background: transparent !important;
@@ -541,6 +542,7 @@ html, body {
   color: var(--mute);
   font-size: 0.78rem;
   letter-spacing: 0.02em;
+  white-space: normal;
 }
 .parts-list li::before {
   content: "+ ";
