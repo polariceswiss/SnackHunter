@@ -107,6 +107,17 @@
     );
   }
 
+  var pinRevealed = false;
+
+  function paintCurrentPin() {
+    var node = document.getElementById("current-pin");
+    var btn = document.getElementById("reveal-pin");
+    var pin = String((SH.settings() && SH.settings().pin) || HOUSE.pin || "");
+    if (!node) return;
+    node.textContent = pinRevealed ? pin : "••••";
+    if (btn) btn.textContent = pinRevealed ? "Ocultar" : "Mostrar";
+  }
+
   function fillHouse() {
     var cfg = SH.settings();
     document.getElementById("delivery").checked = cfg.delivery;
@@ -120,7 +131,8 @@
       googleInput.placeholder = "Conectado desde la casa / Desktop";
     }
     document.getElementById("new-pin").value = "";
-    document.getElementById("new-pin").placeholder = "•••• (deja vacío para no cambiar)";
+    document.getElementById("new-pin").placeholder = "Nueva (vacío = no cambiar)";
+    paintCurrentPin();
   }
 
   function wirePinEye(inputId, btnId) {
@@ -1036,6 +1048,15 @@
 
   function armRealtime() {
     if (stopRealtime) return;
+    if (typeof SH.onHouseChange === "function") {
+      SH.onHouseChange(function (event) {
+        var key = event && event.detail && event.detail.key;
+        if (key === "sh.settings") {
+          if (typeof SH.syncStaffPinFromSettings === "function") SH.syncStaffPinFromSettings();
+          paintCurrentPin();
+        }
+      });
+    }
     if (typeof SH.startRealtime === "function") {
       realtimeHandle = SH.startRealtime(function (meta) {
         if (!deskReady || document.getElementById("desk").hidden) return;
@@ -1047,6 +1068,9 @@
           refreshChat();
           return;
         }
+        if (meta && (meta.reason === "book" || meta.reason === "boot")) {
+          paintCurrentPin();
+        }
         refresh().then(function () {
           paintLink(meta && meta.link, meta && (meta.reason === "sse" || meta.reason === "bus"));
         });
@@ -1057,13 +1081,7 @@
       });
       stopRealtime = typeof realtimeHandle === "function" ? realtimeHandle : realtimeHandle.stop;
       paintLink(realtimeHandle && realtimeHandle.link && realtimeHandle.link(), false);
-    } else if (typeof SH.onHouseChange === "function") {
-      SH.onHouseChange(function (event) {
-        var key = event && event.detail && event.detail.key;
-        if (!key || key === "sh.orders") {
-          if (deskReady) refresh();
-        }
-      });
+    } else {
       paintLink({ mode: "bus", label: "Puente local · bus", ok: true, sse: false }, false);
     }
   }
@@ -1337,10 +1355,27 @@
       googleClientId: google
     };
     if (pin) patch.pin = pin;
+    // Keep old session PIN for the PUT auth header, then sync after push.
     SH.saveSettings(patch);
-    document.getElementById("house-note").textContent = "La casa quedó guardada. Google Client ID activo para pedidos.";
-    SH.pushBook();
+    SH.pushBook().then(function () {
+      if (pin && typeof SH.rememberStaffPin === "function") SH.rememberStaffPin(pin);
+      else if (typeof SH.syncStaffPinFromSettings === "function") SH.syncStaffPinFromSettings();
+      paintCurrentPin();
+      document.getElementById("new-pin").value = "";
+      document.getElementById("house-note").textContent = pin
+        ? "Casa guardada · clave nueva activa en caja y cocina."
+        : "La casa quedó guardada. Google Client ID activo para pedidos.";
+      if (pin) toast("Clave de cocina / caja actualizada", "ok");
+    });
   });
+
+  var revealPin = document.getElementById("reveal-pin");
+  if (revealPin) {
+    revealPin.addEventListener("click", function () {
+      pinRevealed = !pinRevealed;
+      paintCurrentPin();
+    });
+  }
 
   function syncPrinterForm() {
     var cfg = typeof SH.printerCfg === "function" ? SH.printerCfg() : {};

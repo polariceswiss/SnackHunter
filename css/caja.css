@@ -439,7 +439,7 @@ input {
   animation: desk-in 0.5s ease both;
 }
 @keyframes desk-in {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: none; }
   to { opacity: 1; transform: none; }
 }
 .bar {
@@ -910,8 +910,8 @@ input {
 .ticket.is-ready::before { background: #4f8f62; }
 .ticket.is-closing {
   opacity: 0;
-  transform: translateY(10px) scale(0.98);
-  transition: opacity 0.28s ease, transform 0.28s ease;
+  transform: none;
+  transition: opacity 0.28s ease;
   pointer-events: none;
 }
 
@@ -1339,12 +1339,12 @@ input {
 }
 
 @keyframes ticket-in {
-  from { opacity: 0; transform: translateY(14px) scale(0.985); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes body-open {
-  from { opacity: 0; transform: translateY(-6px); }
-  to { opacity: 1; transform: none; }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1481,4 +1481,32 @@ input {
 .ticket.is-receipt-hit {
   outline: 2px solid rgba(224, 168, 74, 0.85);
   box-shadow: 0 0 0 6px rgba(224, 168, 74, 0.18);
+}
+
+.pin-current {
+  margin: 0.85rem 0 1rem;
+  padding: 0.75rem 0.9rem;
+  border: 1px solid rgba(224, 168, 74, 0.28);
+  border-radius: 0.85rem;
+  background: rgba(224, 168, 74, 0.07);
+}
+.pin-current-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.75rem;
+  margin: 0.35rem 0 0;
+  font-size: 0.92rem;
+}
+.pin-code {
+  font-size: 1.15rem;
+  letter-spacing: 0.18em;
+  padding: 0.2rem 0.55rem;
+  border-radius: 0.4rem;
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--mustard);
+}
+.pin-reveal {
+  min-height: 2rem !important;
+  padding: 0.25rem 0.75rem !important;
 }

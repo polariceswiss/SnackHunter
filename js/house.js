@@ -1958,31 +1958,58 @@
     }).catch(function () { return { ok: true, local: true }; });
   }
 
+  function rememberStaffPin(pin) {
+    var value = String(pin || "").trim();
+    if (!value) return;
+    try {
+      sessionStorage.setItem("sh.cajaPin", value);
+      localStorage.setItem("sh.staffPin", value);
+    } catch (e) {}
+  }
+
+  /** Keep session PIN aligned with the house book (caja ↔ cocina). */
+  function syncStaffPinFromSettings() {
+    var pin = String((settings() && settings().pin) || "");
+    if (pin) rememberStaffPin(pin);
+    return pin;
+  }
+
   function pullBook() {
-    return fetch("/api/book").then(function (res) {
+    var headers = {};
+    try {
+      var pin = staffPin();
+      if (pin) headers["X-House-Pin"] = String(pin);
+    } catch (e) {}
+    return fetch("/api/book", { headers: headers }).then(function (res) {
       if (!res.ok) throw new Error("no");
       return res.json();
     }).then(function (book) {
       if (book && book.prices && Object.keys(book.prices).length) write("sh.prices", book.prices);
       if (book && book.settings && Object.keys(book.settings).length) {
-        // Public book never includes pin — never merge a pin from the wire.
         var safe = Object.assign({}, book.settings);
-        delete safe.pin;
         var prev = read("sh.settings", {}) || {};
-        write("sh.settings", Object.assign({}, prev, safe, prev.pin ? { pin: prev.pin } : {}));
+        // Public book has no pin. Staff GET may include pin — merge only then.
+        if (!safe.pin) {
+          delete safe.pin;
+          write("sh.settings", Object.assign({}, prev, safe, prev.pin ? { pin: prev.pin } : {}));
+        } else {
+          write("sh.settings", Object.assign({}, prev, safe));
+          rememberStaffPin(safe.pin);
+        }
         if (book.settings.googleClientId) HOUSE.googleClientId = String(book.settings.googleClientId);
       }
     }).catch(function () {});
   }
 
   function pushBook() {
+    var headerPin = String(staffPin() || (settings() && settings().pin) || "");
     return fetch("/api/book", {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "X-House-Pin": String(staffPin()) },
+      headers: { "Content-Type": "application/json", "X-House-Pin": headerPin },
       body: JSON.stringify({ prices: read("sh.prices", {}), settings: settings() })
     }).then(function (res) {
       if (res && res.ok) {
-        try { sessionStorage.setItem("sh.cajaPin", String(settings().pin)); } catch (e) {}
+        rememberStaffPin(settings().pin);
         syncAgentKb();
       }
       return res;
@@ -2252,6 +2279,8 @@
     clearTestOrders: clearTestOrders,
     pullBook: pullBook,
     pushBook: pushBook,
+    rememberStaffPin: rememberStaffPin,
+    syncStaffPinFromSettings: syncStaffPinFromSettings,
     syncAgentKb: syncAgentKb,
     formatAllergy: formatAllergy,
     getAllergy: getAllergy,

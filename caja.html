@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=22">
+  <link rel="stylesheet" href="css/caja.css?v=23">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -210,13 +210,21 @@
               <label>Google Client ID (login pedidos)
                 <input id="google-client" placeholder="xxx.apps.googleusercontent.com" autocomplete="off">
               </label>
-              <label>Clave de la casa (caja + cocina)
+              <div class="pin-current">
+                <p class="kicker">Clave de cocina / caja</p>
+                <p class="pin-current-row">
+                  <span>Actual (misma en Kitchen Crew)</span>
+                  <code id="current-pin" class="pin-code">••••</code>
+                  <button type="button" id="reveal-pin" class="ghost-btn pin-reveal">Mostrar</button>
+                </p>
+              </div>
+              <label>Cambiar clave (caja + cocina)
                 <span class="pin-wrap">
-                  <input id="new-pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8">
+                  <input id="new-pin" type="password" inputmode="numeric" autocomplete="new-password" maxlength="8" placeholder="Nueva clave">
                   <button id="new-pin-eye" class="pin-eye" type="button" aria-label="Mostrar clave">👁</button>
                 </span>
               </label>
-              <p class="note pin-security">Misma clave para The Big Boss y Kitchen Crew. Cámbiala si alguien sale del equipo. <a href="politicas.html" target="_blank" rel="noopener">Políticas</a>.</p>
+              <p class="note pin-security">Una sola clave para The Big Boss y Kitchen Crew. Si la cambias aquí, cocina la toma al instante (mismo navegador / libro). <a href="politicas.html" target="_blank" rel="noopener">Políticas</a>.</p>
               <button type="submit">Guardar la casa</button>
               <p id="house-note" class="note"></p>
             </form>
@@ -296,7 +304,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=44"></script>
-  <script src="js/caja.js?v=32"></script>
+  <script src="js/house.js?v=45"></script>
+  <script src="js/caja.js?v=33"></script>
 </body>
 </html>

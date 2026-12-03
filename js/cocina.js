@@ -145,6 +145,13 @@
     hint.textContent = "";
   }
 
+  function paintHousePin() {
+    var node = $("house-pin-view");
+    if (!node) return;
+    var pin = String((window.SH && SH.settings && SH.settings().pin) || (SH.HOUSE && SH.HOUSE.pin) || "");
+    node.textContent = pin || "—";
+  }
+
   function allergyBanner(order) {
     var raw = (order && order.allergy) || "";
     if (!raw && typeof SH.formatAllergy === "function") raw = "";
@@ -410,6 +417,15 @@
 
   function armBridge() {
     if (stopRealtime || !window.SH) return;
+    if (typeof SH.onHouseChange === "function") {
+      SH.onHouseChange(function (event) {
+        var key = event && event.detail && event.detail.key;
+        if (key === "sh.settings" || key === "sh.pin") {
+          if (typeof SH.syncStaffPinFromSettings === "function") SH.syncStaffPinFromSettings();
+          paintHousePin();
+        }
+      });
+    }
     if (typeof SH.startRealtime === "function") {
       realtimeHandle = SH.startRealtime(function (meta) {
         if (!deskReady) return;
@@ -421,6 +437,10 @@
           refreshChat();
           return;
         }
+        if (meta && (meta.reason === "book" || meta.reason === "boot")) {
+          if (typeof SH.syncStaffPinFromSettings === "function") SH.syncStaffPinFromSettings();
+          paintHousePin();
+        }
         refresh().then(function () { paintLink(meta && meta.link, meta && meta.reason === "sse"); });
       }, {
         visibleMs: POLL_MS,
@@ -428,13 +448,7 @@
         onStatus: function (link) { paintLink(link, false); }
       });
       stopRealtime = typeof realtimeHandle === "function" ? realtimeHandle : realtimeHandle.stop;
-    } else if (typeof SH.onHouseChange === "function") {
-      SH.onHouseChange(function (event) {
-        var key = event && event.detail && event.detail.key;
-        if (!key || key === "sh.orders") {
-          if (deskReady) refresh();
-        }
-      });
+    } else {
       paintLink({ mode: "bus", label: "Puente local · bus", ok: true, sse: false });
     }
   }
@@ -1011,6 +1025,7 @@
   }
   function openSettings() {
     syncLookForm();
+    paintHousePin();
     showSettingsTab("look");
     $("settings").hidden = false;
   }

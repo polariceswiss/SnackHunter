@@ -324,7 +324,16 @@ class Handler(SimpleHTTPRequestHandler):
                 self._json(200, self._read_chat())
             return
         if path == "/api/book":
-            self._json(200, {"prices": self._book().get("prices") or {}, "settings": self._public_settings()})
+            book = self._book()
+            settings = self._public_settings(book)
+            # Staff with PIN may read the shared house key (caja + cocina sync).
+            if self._pin_ok():
+                full = book.get("settings") or {}
+                settings = dict(settings)
+                settings["pin"] = str(full.get("pin") or DEFAULT_PIN)[:8]
+                if isinstance(full.get("printer"), dict):
+                    settings["printer"] = full.get("printer")
+            self._json(200, {"prices": book.get("prices") or {}, "settings": settings})
             return
         if path == "/api/stream":
             self._stream_orders()
