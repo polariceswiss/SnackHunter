@@ -145,50 +145,12 @@
         </div>
         <button id="settings-close" class="ghost-btn" type="button">Listo</button>
       </header>
-      <div class="settings-tabs" role="tablist">
-        <button type="button" class="settings-tab is-on" data-tab="print" role="tab" aria-selected="true">Impresora</button>
-        <button type="button" class="settings-tab" data-tab="look" role="tab" aria-selected="false">Apariencia</button>
+      <div class="settings-tabs" role="tablist" hidden>
+        <button type="button" class="settings-tab is-on" data-tab="look" role="tab" aria-selected="true">Apariencia</button>
       </div>
 
-      <div id="tab-print" class="settings-pane" role="tabpanel">
-        <p class="settings-lede">Una vez lista, queda detrás de este botón. La cola se queda limpia.</p>
-        <fieldset class="tech-grid" id="tech-grid">
-          <legend>Tecnología</legend>
-          <label class="tech-card"><input type="radio" name="tech" value="browser" checked><span class="tech-title">Sistema / diálogo</span><span class="tech-desc">Windows o macOS eligen la tiquetadora.</span></label>
-          <label class="tech-card"><input type="radio" name="tech" value="network"><span class="tech-title">Térmica de red · ESC/POS</span><span class="tech-desc">IP puerto 9100.</span></label>
-          <label class="tech-card"><input type="radio" name="tech" value="serial"><span class="tech-title">USB · Web Serial</span><span class="tech-desc">Chrome/Edge por cable.</span></label>
-          <label class="tech-card"><input type="radio" name="tech" value="none"><span class="tech-title">Solo pantalla</span><span class="tech-desc">Sin auto-print.</span></label>
-        </fieldset>
-        <div class="settings-grid">
-          <label>Ancho<select id="paper-width"><option value="58">58 mm</option><option value="80" selected>80 mm</option></select></label>
-          <label>Copias<input id="copies" type="number" min="1" max="5" value="1"></label>
-          <label class="check-row"><input id="auto-print" type="checkbox" checked> Imprimir al llegar</label>
-          <label class="check-row"><input id="auto-cut" type="checkbox" checked> Corte (térmicas)</label>
-          <label class="check-row"><input id="beep" type="checkbox"> Beep</label>
-        </div>
-        <div id="network-fields" class="network-fields" hidden>
-          <h3>Red</h3>
-          <div class="settings-grid">
-            <label>Host / IP<input id="net-host" placeholder="192.168.1.50"></label>
-            <label>Puerto<input id="net-port" type="number" value="9100"></label>
-          </div>
-        </div>
-        <div id="serial-fields" class="network-fields" hidden>
-          <h3>USB</h3>
-          <div class="settings-grid">
-            <label>Baud<select id="baud"><option value="9600" selected>9600</option><option value="115200">115200</option></select></label>
-            <button id="serial-connect" type="button">Conectar USB</button>
-          </div>
-          <p id="serial-status" class="fine"></p>
-        </div>
-        <div class="settings-actions">
-          <button id="save-print" type="button">Guardar impresora</button>
-          <button id="test-print" class="ghost-btn" type="button">Probar</button>
-        </div>
-      </div>
-
-      <div id="tab-look" class="settings-pane" role="tabpanel" hidden>
-        <p class="settings-lede">Skins, colores y tamaño de texto de esta ventana. Solo en este aparato.</p>
+      <div id="tab-look" class="settings-pane" role="tabpanel">
+        <p class="settings-lede">Skins y texto de esta ventana. La impresora se configura en caja (Enviar a cocina).</p>
         <p class="skin-label">Skin</p>
         <div class="skin-grid" id="skin-grid">
           <button type="button" class="skin-card" data-skin="ember" title="Ember"><span class="swatch" style="--a:#e8913a;--b:#100e0c"></span><b>Ember</b></button>
@@ -234,8 +196,7 @@
     </div>
   </aside>
 
-  <iframe id="print-frame" class="print-frame" title="ticket"></iframe>
-  <script src="js/house.js?v=42"></script>
-  <script src="js/cocina.js?v=24"></script>
+  <script src="js/house.js?v=43"></script>
+  <script src="js/cocina.js?v=25"></script>
 </body>
 </html>

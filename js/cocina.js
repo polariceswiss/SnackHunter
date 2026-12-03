@@ -129,29 +129,20 @@
     var btn = $("config-btn");
     var dot = $("config-dot");
     if (!btn) return;
-    var ready = cfg.setupDone && printerReady();
-    var warn = !printerReady() || (cfg.tech === "serial" && !serialPort);
-    btn.classList.toggle("is-ready", ready && !warn);
-    btn.classList.toggle("is-warn", !!warn);
-    btn.title = ready ? "Configuración · impresora lista" : "Configuración · impresora";
+    btn.classList.add("is-ready");
+    btn.classList.remove("is-warn");
+    btn.title = "Apariencia de cocina";
     if (dot) {
-      dot.classList.toggle("is-ready", ready && !warn);
-      dot.classList.toggle("is-warn", !!warn);
+      dot.classList.add("is-ready");
+      dot.classList.remove("is-warn");
     }
   }
 
   function paintHint() {
     var hint = $("print-hint");
     if (!hint) return;
-    if (cfg.setupDone && printerReady()) {
-      hint.hidden = true;
-      hint.textContent = "";
-      return;
-    }
-    hint.hidden = false;
-    hint.textContent = cfg.tech === "none"
-      ? "Solo pantalla · abre ⚙ Config si quieres imprimir"
-      : "Abre ⚙ Config para dejar la impresora lista";
+    hint.hidden = true;
+    hint.textContent = "";
   }
 
   function allergyBanner(order) {
@@ -494,6 +485,7 @@
       var justSent = order.kitchenSent && (!was || !was.kitchenSent);
       if (justSent) {
         stayOnCola();
+        // Print lives in caja (Enviar a cocina). Cocina only flashes the new ticket.
         showFlash(order);
         return;
       }
@@ -641,10 +633,6 @@
     }
     $("flash").hidden = false;
     if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
-    if (canAutoPrint() && !printed[order.id]) {
-      printed[order.id] = true;
-      printTicket(order, { silent: true });
-    }
     flashTimer = setTimeout(function () {
       if (flashing && flashing.id === order.id) hideFlash();
     }, FLASH_MS);
@@ -668,10 +656,7 @@
       }
       actions += '<button type="button" class="ready" data-ready="' + order.id + '">Listo</button>';
       actions += '<button type="button" class="ghost notes" data-notes="' + order.id + '">Listo + notas</button>';
-    } else {
-      actions += '<button class="ghost" type="button" data-print="' + order.id + '">Reimprimir</button>';
     }
-    if (mode === "cook") actions += '<button class="ghost" type="button" data-print="' + order.id + '">Imprimir</button>';
     var kitchenBit = order.kitchenNote
       ? '<p class="kitchen-note">Nota a caja: ' + escapeHtml(order.kitchenNote) + "</p>"
       : (order.status === "lista"
@@ -1016,18 +1001,17 @@
       tab.classList.toggle("is-on", on);
       tab.setAttribute("aria-selected", on ? "true" : "false");
     });
-    if ($("tab-print")) $("tab-print").hidden = name !== "print";
-    if ($("tab-look")) $("tab-look").hidden = name !== "look";
+    if ($("tab-print")) $("tab-print").hidden = true;
+    if ($("tab-look")) $("tab-look").hidden = false;
   }
   function toggleTechFields() {
     var tech = (document.querySelector('input[name="tech"]:checked') || {}).value;
     if ($("network-fields")) $("network-fields").hidden = tech !== "network";
     if ($("serial-fields")) $("serial-fields").hidden = tech !== "serial";
   }
-  function openSettings(tab) {
-    syncSettingsForm();
+  function openSettings() {
     syncLookForm();
-    showSettingsTab(tab === "look" ? "look" : (cfg.setupDone ? "look" : "print"));
+    showSettingsTab("look");
     $("settings").hidden = false;
   }
   function closeSettings() { $("settings").hidden = true; }
@@ -1071,23 +1055,17 @@
   });
   if ($("config-btn")) $("config-btn").addEventListener("click", function () { openSettings(); });
   $("settings-close").addEventListener("click", function () {
-    saveCfg(Object.assign(readSettingsForm(), { setupDone: true }));
     saveTheme(readLookForm());
     closeSettings();
   });
   document.querySelectorAll(".settings-tab").forEach(function (tab) {
     tab.addEventListener("click", function () { showSettingsTab(tab.getAttribute("data-tab")); });
   });
-  document.querySelectorAll('input[name="tech"]').forEach(function (n) { n.addEventListener("change", toggleTechFields); });
   document.querySelectorAll(".skin-card").forEach(function (card) {
     card.addEventListener("click", function () {
       document.querySelectorAll(".skin-card").forEach(function (node) { node.classList.remove("is-on"); });
       card.classList.add("is-on");
     });
-  });
-  $("save-print").addEventListener("click", function () {
-    saveCfg(readSettingsForm());
-    $("settings-msg").textContent = "Impresora guardada. Queda detrás de ⚙.";
   });
   if ($("save-look")) {
     $("save-look").addEventListener("click", function () {
@@ -1102,21 +1080,6 @@
       $("settings-msg").textContent = "Look de fábrica.";
     });
   }
-  $("test-print").addEventListener("click", function () {
-    saveCfg(readSettingsForm());
-    printTicket({ id: "SH-DEMO", guest: { name: "Prueba" }, allergy: "HUEVO", pay: "mostrador", total: 1000, items: [{ name: "Cubano", qty: 1, note: "" }], service: "recoger" });
-  });
-  $("serial-connect").addEventListener("click", function () {
-    if (!("serial" in navigator)) return;
-    navigator.serial.requestPort().then(function (port) {
-      return port.open({ baudRate: Number($("baud").value) || 9600 }).then(function () {
-        serialPort = port;
-        serialWriter = port.writable.getWriter();
-        $("serial-status").textContent = "USB listo.";
-        paintConfigBtn();
-      });
-    }).catch(function () {});
-  });
 
   var cocinaTabs = $("cocina-tabs");
   if (cocinaTabs) {
@@ -1201,10 +1164,6 @@
       openNoteModal(notes.getAttribute("data-notes"));
       return;
     }
-    var btn = event.target.closest("button[data-print]");
-    if (!btn) return;
-    var order = findOrder(btn.getAttribute("data-print"));
-    if (order) printTicket(order);
   }
   if ($("rail")) $("rail").addEventListener("click", onCookClick);
   if ($("pending-rail")) $("pending-rail").addEventListener("click", onCookClick);
@@ -1243,7 +1202,10 @@
   }
 
   $("settings").addEventListener("click", function (event) {
-    if (event.target === $("settings")) { saveCfg(readSettingsForm()); closeSettings(); }
+    if (event.target === $("settings")) {
+      saveTheme(readLookForm());
+      closeSettings();
+    }
   });
 
   applyTheme();

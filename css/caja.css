@@ -1365,3 +1365,61 @@ input {
   .history { padding-inline: 4vw; }
   .map-wrap { height: 520px; position: sticky; top: 1rem; }
 }
+
+.printer-panel { margin-top: 1.5rem; }
+.tech-grid {
+  border: 1px solid rgba(243, 238, 230, 0.14);
+  border-radius: 1rem;
+  padding: 0.85rem;
+  margin: 1rem 0;
+  display: grid;
+  gap: 0.55rem;
+}
+.tech-grid legend {
+  padding: 0 0.35rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  font-size: 0.68rem;
+  color: var(--mustard);
+}
+.tech-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.15rem 0.65rem;
+  align-items: start;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(243, 238, 230, 0.12);
+  background: rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+.tech-card input { margin-top: 0.2rem; }
+.tech-title { font-weight: 700; font-size: 0.92rem; }
+.tech-desc { grid-column: 2; color: rgba(243, 238, 230, 0.58); font-size: 0.82rem; }
+.printer-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+  margin: 0.8rem 0;
+}
+.printer-fields {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0.6rem 0 1rem;
+}
+.printer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin-top: 0.5rem;
+}
+.print-frame {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 0;
+  height: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+}

@@ -1310,6 +1310,351 @@
     });
   }
 
+  /* ——— Kitchen comanda printer (owned by caja · Enviar a cocina) ——— */
+  var serialPort = null;
+  var serialWriter = null;
+
+  function printerDefaults() {
+    return {
+      tech: "browser",
+      width: "80",
+      copies: 1,
+      autoPrint: true,
+      autoCut: true,
+      host: "",
+      port: 9100,
+      baud: 9600,
+      setupDone: false
+    };
+  }
+
+  function printerCfg() {
+    var saved = (settings() && settings().printer) || {};
+    return Object.assign(printerDefaults(), saved);
+  }
+
+  function savePrinterCfg(next) {
+    var merged = Object.assign(printerDefaults(), printerCfg(), next || {});
+    if (merged.tech && merged.tech !== "none") merged.setupDone = true;
+    saveSettings({ printer: merged });
+    return merged;
+  }
+
+  function kitchenWhere(order) {
+    if (order && order.service === "carrito" && order.drop) {
+      return "CARRITO · " + order.drop.label + (order.drop.door ? ", " + order.drop.door : "");
+    }
+    return "RECOGER EN CASA";
+  }
+
+  function kitchenAllergy(order) {
+    var raw = (order && order.allergy) || "";
+    var text = formatAllergy(raw);
+    return text ? ("ALERGICO A: " + text) : "";
+  }
+
+  function kitchenItemLines(order) {
+    return ((order && order.items) || []).map(function (line) {
+      var parts = buildOf(line.id || "").map(function (key) {
+        return partLabel(key) || key;
+      });
+      var skips = [];
+      try {
+        if (typeof skipNote === "function") {
+          var noteSkips = skipNote(line) || [];
+          skips = noteSkips;
+        }
+      } catch (e) {}
+      return {
+        qty: line.qty || 1,
+        name: line.name || line.id || "Item",
+        note: String(line.note || "").trim(),
+        parts: parts,
+        skips: skips
+      };
+    });
+  }
+
+  function wrapTicket(text, width) {
+    var w = Math.max(24, Number(width) || 42);
+    var words = String(text || "").split(/\s+/);
+    var lines = [];
+    var cur = "";
+    words.forEach(function (word) {
+      if (!word) return;
+      if (!cur) cur = word;
+      else if ((cur + " " + word).length <= w) cur += " " + word;
+      else {
+        lines.push(cur);
+        cur = word;
+      }
+    });
+    if (cur) lines.push(cur);
+    return lines;
+  }
+
+  function escPosEnc(text) {
+    var out = [];
+    String(text || "").split("").forEach(function (ch) {
+      var code = ch.charCodeAt(0);
+      if (code < 128) out.push(code);
+      else out.push(({ "á": 160, "é": 130, "í": 161, "ó": 162, "ú": 163, "ñ": 164, "Ñ": 165, "¿": 168, "¡": 173, "ü": 129, "Ü": 154 })[ch] || 63);
+    });
+    return out;
+  }
+
+  function escPosBytes() {
+    var chunks = [];
+    for (var i = 0; i < arguments.length; i++) {
+      var part = arguments[i];
+      if (typeof part === "number") chunks.push(part);
+      else if (typeof part === "string") chunks = chunks.concat(escPosEnc(part));
+      else if (part && part.length) chunks = chunks.concat(Array.prototype.slice.call(part));
+    }
+    return new Uint8Array(chunks);
+  }
+
+  function buildKitchenEscPos(order, cfg) {
+    cfg = cfg || printerCfg();
+    var cols = String(cfg.width || "80") === "58" ? 32 : 42;
+    var rule = new Array(cols + 1).join("-") + "\n";
+    var guest = ((order.guest && order.guest.name) || "SIN NOMBRE").toUpperCase();
+    var phone = (order.guest && order.guest.phone) || "";
+    var whenStr = "";
+    try {
+      var d = new Date(order.created || order.kitchenSentAt || Date.now());
+      if (!isNaN(d.getTime())) {
+        whenStr = d.toLocaleString("es", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      }
+    } catch (e) {}
+    var parts = [
+      escPosBytes(0x1b, 0x40),
+      escPosBytes(0x1b, 0x61, 0x01),
+      escPosBytes(0x1d, 0x21, 0x01),
+      escPosBytes("SNACK HUNTER\n"),
+      escPosBytes(0x1d, 0x21, 0x00),
+      escPosBytes("COMANDA DE COCINA\n"),
+      escPosBytes(rule),
+      escPosBytes(0x1d, 0x21, 0x11),
+      escPosBytes(String(order.id || "") + "\n"),
+      escPosBytes(0x1d, 0x21, 0x00),
+      escPosBytes(rule),
+      escPosBytes(0x1d, 0x21, 0x11)
+    ];
+    wrapTicket(guest, Math.max(14, Math.floor(cols / 2))).forEach(function (line) {
+      parts.push(escPosBytes(line + "\n"));
+    });
+    parts.push(escPosBytes(0x1d, 0x21, 0x00), escPosBytes(0x1b, 0x61, 0x00), escPosBytes("\n"));
+    if (phone) wrapTicket("Tel: " + phone, cols).forEach(function (line) { parts.push(escPosBytes(line + "\n")); });
+    if (whenStr) wrapTicket(whenStr, cols).forEach(function (line) { parts.push(escPosBytes(line + "\n")); });
+    wrapTicket(kitchenWhere(order), cols).forEach(function (line) { parts.push(escPosBytes(line + "\n")); });
+    if (order.pay) wrapTicket("Pago: " + order.pay, cols).forEach(function (line) { parts.push(escPosBytes(line + "\n")); });
+    parts.push(escPosBytes(rule));
+    var allergy = kitchenAllergy(order);
+    if (allergy) {
+      parts.push(escPosBytes(0x1d, 0x21, 0x11));
+      wrapTicket(allergy, Math.max(14, Math.floor(cols / 2))).forEach(function (line) {
+        parts.push(escPosBytes(line + "\n"));
+      });
+      parts.push(escPosBytes(0x1d, 0x21, 0x00), escPosBytes("\n"));
+    }
+    kitchenItemLines(order).forEach(function (row) {
+      var title = (row.qty > 1 ? row.qty + "x " : "") + row.name;
+      parts.push(escPosBytes(0x1d, 0x21, 0x11));
+      wrapTicket(title, Math.max(16, Math.floor(cols / 2))).forEach(function (line) {
+        parts.push(escPosBytes(line + "\n"));
+      });
+      parts.push(escPosBytes(0x1d, 0x21, 0x00));
+      if (row.note) {
+        wrapTicket("  * " + row.note, cols).forEach(function (line) { parts.push(escPosBytes(line + "\n")); });
+      }
+      (row.parts || []).forEach(function (part) {
+        wrapTicket("  + " + part, cols).forEach(function (line) { parts.push(escPosBytes(line + "\n")); });
+      });
+      (row.skips || []).forEach(function (skip) {
+        wrapTicket("  - " + String(skip).toUpperCase(), cols).forEach(function (line) { parts.push(escPosBytes(line + "\n")); });
+      });
+      parts.push(escPosBytes("\n"));
+    });
+    parts.push(escPosBytes(rule), escPosBytes(0x1b, 0x61, 0x01), escPosBytes("SIN PRECIO · SOLO COCINA\n\n\n"));
+    if (cfg.autoCut) parts.push(escPosBytes(0x1d, 0x56, 0x00));
+    var total = 0;
+    parts.forEach(function (p) { total += p.length; });
+    var out = new Uint8Array(total);
+    var o = 0;
+    parts.forEach(function (p) { out.set(p, o); o += p.length; });
+    return out;
+  }
+
+  function ticketEscHtml(value) {
+    return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  function buildKitchenTicketHtml(order, cfg) {
+    cfg = cfg || printerCfg();
+    var guest = ((order.guest && order.guest.name) || "Sin nombre").toUpperCase();
+    var phone = (order.guest && order.guest.phone) || "";
+    var whenStr = "";
+    try {
+      var d = new Date(order.created || order.kitchenSentAt || Date.now());
+      if (!isNaN(d.getTime())) {
+        whenStr = d.toLocaleString("es", {
+          weekday: "short", month: "short", day: "numeric",
+          hour: "numeric", minute: "2-digit"
+        });
+      }
+    } catch (e) {}
+    var allergy = kitchenAllergy(order);
+    var items = kitchenItemLines(order).map(function (row) {
+      var extras = "";
+      if (row.note) extras += "<div class='note'>* " + ticketEscHtml(row.note) + "</div>";
+      if (row.parts && row.parts.length) {
+        extras += "<ul class='parts'>" + row.parts.map(function (p) {
+          return "<li>+ " + ticketEscHtml(p) + "</li>";
+        }).join("") + "</ul>";
+      }
+      if (row.skips && row.skips.length) {
+        extras += "<ul class='skips'>" + row.skips.map(function (p) {
+          return "<li>- " + ticketEscHtml(String(p).toUpperCase()) + "</li>";
+        }).join("") + "</ul>";
+      }
+      var title = (row.qty > 1 ? row.qty + "× " : "") + row.name;
+      return "<li><b>" + ticketEscHtml(title) + "</b>" + extras + "</li>";
+    }).join("");
+    // Restaurant thermal: ~80mm readable kitchen comanda (no price).
+    var mm = String(cfg.width || "80") === "58" ? "58mm" : "80mm";
+    var bodyW = String(cfg.width || "80") === "58" ? "54mm" : "72mm";
+    return "<!doctype html><html><head><meta charset='utf-8'><style>" +
+      "@page{size:" + mm + " auto;margin:0}" +
+      "html,body{margin:0;padding:0;background:#fff}" +
+      "body{padding:10px 8px 14px;font-family:'Courier New',Courier,ui-monospace,monospace;color:#000;width:" + bodyW + ";max-width:" + bodyW + ";box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}" +
+      ".brand{text-align:center;letter-spacing:.18em;font-size:13px;font-weight:800;line-height:1.2}" +
+      ".sub{text-align:center;font-size:12px;font-weight:700;margin:4px 0 10px;letter-spacing:.08em}" +
+      ".oid{text-align:center;font-size:28px;font-weight:900;line-height:1.05;letter-spacing:.02em}" +
+      ".who{text-align:center;font-size:22px;font-weight:900;margin:10px 0 4px;word-break:break-word;line-height:1.15}" +
+      ".meta{text-align:center;font-size:13px;margin:0 0 10px;line-height:1.4}" +
+      ".meta b{font-weight:800}" +
+      ".allergy{font-weight:900;margin:8px 0 10px;border:2px solid #000;padding:8px 6px;font-size:15px;text-align:center;line-height:1.25}" +
+      "hr{border:0;border-top:2px dashed #000;margin:10px 0}" +
+      "ol{list-style:none;margin:0;padding:0}" +
+      "ol>li{margin:0 0 12px;padding:0 0 10px;border-bottom:1px dotted #666}" +
+      "ol>li:last-child{border-bottom:0;margin-bottom:0;padding-bottom:0}" +
+      "b{display:block;font-size:18px;line-height:1.2;font-weight:900;text-align:left}" +
+      ".note{margin-top:5px;font-size:14px;font-weight:700;text-align:left;line-height:1.3}" +
+      ".parts,.skips{margin:5px 0 0;padding:0;list-style:none;font-size:14px;line-height:1.35;text-align:left}" +
+      ".parts li,.skips li{display:block;margin:2px 0;padding:0}" +
+      ".skips li{font-weight:800}" +
+      ".foot{text-align:center;font-size:11px;font-weight:700;letter-spacing:.06em;margin-top:8px}" +
+      "</style></head><body>" +
+      "<div class='brand'>SNACK HUNTER</div>" +
+      "<div class='sub'>COMANDA DE COCINA</div>" +
+      "<div class='oid'>" + ticketEscHtml(order.id || "") + "</div>" +
+      "<div class='who'>" + ticketEscHtml(guest) + "</div>" +
+      "<div class='meta'>" +
+        (whenStr ? ticketEscHtml(whenStr) + "<br>" : "") +
+        "<b>" + ticketEscHtml(kitchenWhere(order)) + "</b>" +
+        (phone ? "<br>Tel " + ticketEscHtml(phone) : "") +
+        (order.pay ? "<br>Pago · " + ticketEscHtml(order.pay) : "") +
+      "</div>" +
+      (allergy ? "<div class='allergy'>" + ticketEscHtml(allergy) + "</div>" : "") +
+      "<hr><ol>" + items + "</ol><hr>" +
+      "<div class='foot'>SIN PRECIO · SOLO COCINA</div>" +
+      "</body></html>";
+  }
+
+  function ensurePrintFrame() {
+    var frame = document.getElementById("print-frame");
+    if (frame) return frame;
+    frame = document.createElement("iframe");
+    frame.id = "print-frame";
+    frame.className = "print-frame";
+    frame.title = "comanda";
+    frame.setAttribute("aria-hidden", "true");
+    frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none";
+    document.body.appendChild(frame);
+    return frame;
+  }
+
+  function printKitchenBrowser(order, cfg) {
+    var frame = ensurePrintFrame();
+    var html = buildKitchenTicketHtml(order, cfg);
+    return new Promise(function (resolve) {
+      frame.onload = function () {
+        try {
+          var win = frame.contentWindow;
+          if (win) win.focus();
+          if (win) win.print();
+        } catch (e) {}
+        resolve();
+      };
+      frame.srcdoc = html + "<script>onload=function(){try{print()}catch(e){}}<\/script>";
+    });
+  }
+
+  function toBase64U8(u8) {
+    var s = "";
+    for (var i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]);
+    return btoa(s);
+  }
+
+  function printKitchenNetwork(order, cfg) {
+    return fetch("/api/print", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-House-Pin": String(staffPin())
+      },
+      body: JSON.stringify({
+        host: cfg.host,
+        port: Number(cfg.port) || 9100,
+        data: toBase64U8(buildKitchenEscPos(order, cfg))
+      })
+    }).then(function (res) {
+      if (!res.ok) throw new Error("print");
+    });
+  }
+
+  function printKitchenOnce(order, cfg) {
+    if (cfg.tech === "network") return printKitchenNetwork(order, cfg);
+    if (cfg.tech === "serial") {
+      if (!serialWriter) return Promise.reject(new Error("serial"));
+      return serialWriter.write(buildKitchenEscPos(order, cfg));
+    }
+    return printKitchenBrowser(order, cfg);
+  }
+
+  /** Caja: print kitchen comanda. Browser tech uses OS print dialog (user gesture from Enviar). */
+  function printKitchenTicket(order, opts) {
+    opts = opts || {};
+    var cfg = Object.assign({}, printerCfg(), opts.cfg || {});
+    if (cfg.tech === "none") return Promise.resolve({ ok: true, skipped: "none" });
+    if (!order) return Promise.resolve({ ok: false });
+    var copies = Math.max(1, Math.min(5, Number(cfg.copies) || 1));
+    var chain = Promise.resolve();
+    for (var n = 0; n < copies; n++) {
+      chain = chain.then(function () { return printKitchenOnce(order, cfg); });
+    }
+    return chain.then(function () { return { ok: true }; }).catch(function (err) {
+      return { ok: false, error: String((err && err.message) || err || "print") };
+    });
+  }
+
+  function connectKitchenSerial() {
+    if (!navigator.serial) return Promise.reject(new Error("Web Serial no disponible"));
+    var cfg = printerCfg();
+    return navigator.serial.requestPort().then(function (port) {
+      serialPort = port;
+      return port.open({ baudRate: Number(cfg.baud) || 9600 });
+    }).then(function () {
+      serialWriter = serialPort.writable.getWriter();
+      return { ok: true };
+    });
+  }
+
+  function kitchenSerialStatus() {
+    return { connected: !!(serialPort && serialWriter), port: !!serialPort };
+  }
+
   /** Prep clock: seconds from prep start (or kitchen send) to ready / now. */
   function prepSecsOf(order) {
     if (!order) return null;
@@ -1817,6 +2162,11 @@
     postChat: postChat,
     localChat: localChat,
     dispatchToKitchen: dispatchToKitchen,
+    printerCfg: printerCfg,
+    savePrinterCfg: savePrinterCfg,
+    printKitchenTicket: printKitchenTicket,
+    connectKitchenSerial: connectKitchenSerial,
+    kitchenSerialStatus: kitchenSerialStatus,
     closeReadyOrder: closeReadyOrder,
     reopenOrder: reopenOrder,
     markKitchenProgress: markKitchenProgress,

@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=20">
+  <link rel="stylesheet" href="css/caja.css?v=21">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -95,7 +95,7 @@
                 <h2>Control de la casa.</h2>
               </div>
             </div>
-            <p class="board-lede">Despacho → cocina imprime → listo → cierras tú. Una columna, sin scroll lateral.</p>
+            <p class="board-lede">Enviar a cocina imprime la comanda aquí → cocina prepara → listo → cierras tú.</p>
             <div id="orders" class="orders-stack"></div>
             <div class="map-wrap" id="caja-map"></div>
           </section>
@@ -111,7 +111,7 @@
 
           <section class="sim-panel">
             <p class="kicker">Simulaciones</p>
-            <p class="sim-lede">Ventas de prueba a cocina (flash + ticket). El carrito deja pin en el mapa. Bórralas cuando termines.</p>
+            <p class="sim-lede">Pedidos de prueba llegan a caja. Enviar a cocina imprime la comanda. El carrito deja pin en el mapa.</p>
             <div class="sim-actions">
               <button type="button" id="sim-flash">Pedido nuevo</button>
               <button type="button" id="sim-extras">Con extras</button>
@@ -213,10 +213,57 @@
               <p id="house-note" class="note"></p>
             </form>
           </section>
+
+          <section class="book book-solo printer-panel" id="printer-panel">
+            <p class="kicker">Impresora de cocina</p>
+            <h2>Comanda al enviar.</h2>
+            <p class="note">Al tocar <b>Enviar a cocina</b> se imprime la comanda completa (sin precio). Configúrala aquí, no en cocina.</p>
+            <fieldset class="tech-grid" id="tech-grid">
+              <legend>Tecnología</legend>
+              <label class="tech-card"><input type="radio" name="tech" value="browser" checked><span class="tech-title">Sistema / diálogo</span><span class="tech-desc">Windows elige la tiquetadora.</span></label>
+              <label class="tech-card"><input type="radio" name="tech" value="network"><span class="tech-title">Térmica de red</span><span class="tech-desc">IP · puerto 9100 ESC/POS.</span></label>
+              <label class="tech-card"><input type="radio" name="tech" value="serial"><span class="tech-title">USB · Web Serial</span><span class="tech-desc">Chrome/Edge por cable.</span></label>
+              <label class="tech-card"><input type="radio" name="tech" value="none"><span class="tech-title">Sin imprimir</span><span class="tech-desc">Solo envía a la pantalla de cocina.</span></label>
+            </fieldset>
+            <div class="printer-grid">
+              <label>Ancho
+                <select id="paper-width">
+                  <option value="58">58 mm</option>
+                  <option value="80" selected>80 mm</option>
+                </select>
+              </label>
+              <label>Copias
+                <input id="copies" type="number" min="1" max="5" value="1">
+              </label>
+              <label class="check"><input id="auto-print" type="checkbox" checked> Imprimir al Enviar</label>
+              <label class="check"><input id="auto-cut" type="checkbox" checked> Corte (térmicas)</label>
+            </div>
+            <div id="network-fields" class="printer-fields" hidden>
+              <label>Host / IP <input id="net-host" placeholder="192.168.1.50"></label>
+              <label>Puerto <input id="net-port" type="number" value="9100"></label>
+            </div>
+            <div id="serial-fields" class="printer-fields" hidden>
+              <label>Baud
+                <select id="baud">
+                  <option value="9600" selected>9600</option>
+                  <option value="115200">115200</option>
+                </select>
+              </label>
+              <button id="serial-connect" type="button">Conectar USB</button>
+              <p id="serial-status" class="note"></p>
+            </div>
+            <div class="printer-actions">
+              <button id="save-print" type="button">Guardar impresora</button>
+              <button id="test-print" class="ghost" type="button">Probar comanda</button>
+            </div>
+            <p id="print-note" class="note"></p>
+          </section>
         </section>
       </div>
     </div>
   </div>
+
+  <iframe id="print-frame" class="print-frame" title="comanda cocina" hidden></iframe>
 
   <button type="button" id="chat-fab" class="chat-fab" aria-label="Chat Snack" hidden>
     <img src="assets/logo-circle.png" alt="" width="44" height="44">
@@ -241,7 +288,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=42"></script>
-  <script src="js/caja.js?v=30"></script>
+  <script src="js/house.js?v=43"></script>
+  <script src="js/caja.js?v=31"></script>
 </body>
 </html>

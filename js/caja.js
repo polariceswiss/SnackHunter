@@ -269,6 +269,9 @@
     if (!order.kitchenSent && order.status !== "cancelada" && order.status !== "recogida" && order.status !== "entregada") {
       bits.push('<button type="button" class="boss" data-dispatch="' + order.id + '">Enviar a cocina</button>');
     }
+    if (order.kitchenSent && order.status !== "cancelada" && order.status !== "recogida" && order.status !== "entregada") {
+      bits.push('<button class="ghost" type="button" data-reprint="' + order.id + '">Reimprimir comanda</button>');
+    }
     if (order.status === "lista") {
       bits.push('<button type="button" class="boss ready" data-close="' + order.id + '" data-how="recogida">Cerrar · recogido</button>');
       if (order.service === "carrito") {
@@ -289,6 +292,19 @@
       bits.push('<button class="ghost danger" type="button" data-del="' + order.id + '">Borrar prueba</button>');
     }
     return bits.join("");
+  }
+
+  function printComanda(order, opts) {
+    opts = typeof opts === "string" ? { label: opts, force: true } : (opts || {});
+    if (!order || typeof SH.printKitchenTicket !== "function") return Promise.resolve();
+    var cfg = typeof SH.printerCfg === "function" ? SH.printerCfg() : {};
+    if (cfg.tech === "none") return Promise.resolve();
+    if (cfg.autoPrint === false && !opts.force) return Promise.resolve();
+    return SH.printKitchenTicket(order).then(function (res) {
+      if (res && res.ok === false) toast("No se pudo imprimir la comanda", "notes");
+      else if (opts.label) toast(opts.label, "prep");
+      return res;
+    });
   }
 
   function simNote(text) {
@@ -366,8 +382,8 @@
       guest: { name: guest, phone: "7865550199", email: "", google: false },
       pay: "efectivo",
       paid: true,
-      kitchenSent: true,
-      kitchenSentAt: new Date().toISOString(),
+      kitchenSent: false,
+      kitchenSentAt: "",
       status: "nueva",
       test: true,
       sub: pack.sub,
@@ -383,8 +399,8 @@
       var where = order.service === "carrito" && order.drop
         ? " · mapa " + order.drop.label
         : "";
-      simNote("Despachado a cocina + impresora: " + order.id + " · " + ((order.guest && order.guest.name) || "test") + where);
-      toast(order.guest.name + (order.service === "carrito" ? " · carrito → mapa" : " → cocina"), "prep");
+      simNote("En caja · toca Enviar a cocina para imprimir: " + order.id + " · " + ((order.guest && order.guest.name) || "test") + where);
+      toast(order.guest.name + (order.service === "carrito" ? " · carrito → mapa" : " · por despachar"), "prep");
       return refresh();
     });
   }
@@ -1109,15 +1125,33 @@
       SH.deleteOrder(del.getAttribute("data-del")).then(refresh);
       return;
     }
+    var reprint = event.target.closest("button[data-reprint]");
+    if (reprint) {
+      var ridPrint = reprint.getAttribute("data-reprint");
+      var reprintOrder = (allOrders || []).find(function (o) { return o && o.id === ridPrint; });
+      if (reprintOrder) printComanda(reprintOrder, "Comanda reimpresa");
+      return;
+    }
     var dispatch = event.target.closest("button[data-dispatch]");
     if (dispatch) {
       var did = dispatch.getAttribute("data-dispatch");
+      var holdOrder = (allOrders || []).find(function (o) { return o && o.id === did; });
       var fn = typeof SH.dispatchToKitchen === "function"
         ? SH.dispatchToKitchen(did)
         : SH.patchOrder(did, { paid: true, kitchenSent: true, kitchenSentAt: new Date().toISOString(), status: "nueva" });
-      fn.then(function () {
+      fn.then(function (sent) {
         if (window.SH && typeof SH.playSfx === "function") SH.playSfx("new");
-        toast("Despachado a cocina", "prep");
+        toast("Enviado a cocina", "prep");
+        var ticket = (sent && sent.order) || (sent && sent.id ? sent : null) || holdOrder;
+        if (ticket) {
+          ticket = Object.assign({}, ticket, {
+            kitchenSent: true,
+            kitchenSentAt: ticket.kitchenSentAt || new Date().toISOString(),
+            status: ticket.status === "lista" ? ticket.status : "nueva",
+            paid: true
+          });
+          return printComanda(ticket).then(function () { return refresh(); });
+        }
         return refresh();
       });
       return;
@@ -1264,6 +1298,97 @@
     document.getElementById("house-note").textContent = "La casa quedó guardada. Google Client ID activo para pedidos.";
     SH.pushBook();
   });
+
+  function syncPrinterForm() {
+    var cfg = typeof SH.printerCfg === "function" ? SH.printerCfg() : {};
+    document.querySelectorAll('input[name="tech"]').forEach(function (node) {
+      node.checked = node.value === (cfg.tech || "browser");
+    });
+    var width = document.getElementById("paper-width");
+    var copies = document.getElementById("copies");
+    var autoPrint = document.getElementById("auto-print");
+    var autoCut = document.getElementById("auto-cut");
+    var host = document.getElementById("net-host");
+    var port = document.getElementById("net-port");
+    var baud = document.getElementById("baud");
+    if (width) width.value = String(cfg.width || "80");
+    if (copies) copies.value = String(cfg.copies || 1);
+    if (autoPrint) autoPrint.checked = cfg.autoPrint !== false;
+    if (autoCut) autoCut.checked = cfg.autoCut !== false;
+    if (host) host.value = cfg.host || "";
+    if (port) port.value = String(cfg.port || 9100);
+    if (baud) baud.value = String(cfg.baud || 9600);
+    paintPrinterFields();
+  }
+
+  function paintPrinterFields() {
+    var techNode = document.querySelector('input[name="tech"]:checked');
+    var tech = techNode ? techNode.value : "browser";
+    var net = document.getElementById("network-fields");
+    var ser = document.getElementById("serial-fields");
+    if (net) net.hidden = tech !== "network";
+    if (ser) ser.hidden = tech !== "serial";
+  }
+
+  function readPrinterForm() {
+    var techNode = document.querySelector('input[name="tech"]:checked');
+    return {
+      tech: techNode ? techNode.value : "browser",
+      width: (document.getElementById("paper-width") && document.getElementById("paper-width").value) || "80",
+      copies: Number(document.getElementById("copies") && document.getElementById("copies").value) || 1,
+      autoPrint: !!(document.getElementById("auto-print") && document.getElementById("auto-print").checked),
+      autoCut: !!(document.getElementById("auto-cut") && document.getElementById("auto-cut").checked),
+      host: (document.getElementById("net-host") && document.getElementById("net-host").value || "").trim(),
+      port: Number(document.getElementById("net-port") && document.getElementById("net-port").value) || 9100,
+      baud: Number(document.getElementById("baud") && document.getElementById("baud").value) || 9600,
+      setupDone: true
+    };
+  }
+
+  document.querySelectorAll('input[name="tech"]').forEach(function (node) {
+    node.addEventListener("change", paintPrinterFields);
+  });
+  var savePrint = document.getElementById("save-print");
+  if (savePrint) {
+    savePrint.addEventListener("click", function () {
+      if (typeof SH.savePrinterCfg === "function") SH.savePrinterCfg(readPrinterForm());
+      var note = document.getElementById("print-note");
+      if (note) note.textContent = "Impresora guardada. Enviar a cocina imprime la comanda.";
+    });
+  }
+  var testPrint = document.getElementById("test-print");
+  if (testPrint) {
+    testPrint.addEventListener("click", function () {
+      if (typeof SH.savePrinterCfg === "function") SH.savePrinterCfg(readPrinterForm());
+      printComanda({
+        id: "SH-DEMO",
+        guest: { name: "Prueba Cocina", phone: "305-000-0000" },
+        allergy: "HUEVO",
+        pay: "mostrador",
+        service: "recoger",
+        created: new Date().toISOString(),
+        items: [
+          { id: "bistec", name: "Pan con bistec", qty: 1, note: "+queso, sin cebolla" },
+          { id: "jugo-mango", name: "Jugo de mango", qty: 1, note: "" }
+        ]
+      }, { label: "Comanda de prueba", force: true });
+    });
+  }
+  var serialBtn = document.getElementById("serial-connect");
+  if (serialBtn) {
+    serialBtn.addEventListener("click", function () {
+      if (typeof SH.savePrinterCfg === "function") SH.savePrinterCfg(readPrinterForm());
+      if (typeof SH.connectKitchenSerial !== "function") return;
+      SH.connectKitchenSerial().then(function () {
+        var st = document.getElementById("serial-status");
+        if (st) st.textContent = "USB listo.";
+      }).catch(function () {
+        var st = document.getElementById("serial-status");
+        if (st) st.textContent = "No se pudo conectar USB.";
+      });
+    });
+  }
+  syncPrinterForm();
 
   wirePinEye("pin", "pin-eye");
   wirePinEye("new-pin", "new-pin-eye");
