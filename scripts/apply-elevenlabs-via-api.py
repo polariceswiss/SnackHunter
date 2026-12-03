@@ -139,13 +139,29 @@ def main():
         }
     }
     print("updating agent", AGENT_ID, "branch", BRANCH_ID)
-    st, _ = call(
-        "PATCH",
-        "/v1/convai/agents/{}?branch_id={}".format(AGENT_ID, BRANCH_ID),
-        payload,
-    )
-    print("agent", st)
-    print("done — retest Snack AI (lechuga / silence loops should stop)")
+    try:
+        st, _ = call(
+            "PATCH",
+            "/v1/convai/agents/{}?branch_id={}".format(AGENT_ID, BRANCH_ID),
+            payload,
+        )
+        print("agent", st, "voice", VOICE_ID)
+    except SystemExit as err:
+        msg = str(err)
+        if "voice_not_found" in msg or "voices_read" in msg:
+            print("voice patch skipped — API key cannot see voice", VOICE_ID)
+            print("Set it in ElevenLabs UI → Agent → Voice, or recreate the key with voices_read.")
+            # Apply everything else without tts so prompt/greeting still land.
+            payload["conversation_config"].pop("tts", None)
+            st, _ = call(
+                "PATCH",
+                "/v1/convai/agents/{}?branch_id={}".format(AGENT_ID, BRANCH_ID),
+                payload,
+            )
+            print("agent", st, "(without voice)")
+        else:
+            raise
+    print("done — retest Snack AI")
 
 
 if __name__ == "__main__":
