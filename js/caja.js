@@ -296,6 +296,28 @@
     if (node) node.textContent = text || "";
   }
 
+  function simDropNearHouse() {
+    var spots = [
+      { label: "NW 7th St & 37th Ave", door: "Apt 2", dLat: 0.006, dLng: -0.008 },
+      { label: "Flagler & 42nd Ave", door: "Lobby", dLat: -0.004, dLng: 0.01 },
+      { label: "Coral Way & 27th Ave", door: "", dLat: 0.009, dLng: 0.005 },
+      { label: "SW 8th St · Little Havana", door: "Casa azul", dLat: -0.008, dLng: -0.006 },
+      { label: "NW 12th Ave & 20th", door: "Suite 4", dLat: 0.003, dLng: 0.012 }
+    ];
+    var spot = spots[Math.floor(Math.random() * spots.length)];
+    var lat = Number(HOUSE.lat) + spot.dLat;
+    var lng = Number(HOUSE.lng) + spot.dLng;
+    var miles = typeof SH.milesBetween === "function"
+      ? Number(SH.milesBetween(HOUSE.lat, HOUSE.lng, lat, lng).toFixed(2))
+      : 1.2;
+    var eta = typeof SH.eta === "function" ? SH.eta(miles) : (HOUSE.prepMin || 18) + 8;
+    return {
+      drop: { label: spot.label, lat: lat, lng: lng, door: spot.door },
+      miles: miles,
+      eta: eta
+    };
+  }
+
   function buildTestOrder(kind) {
     var id = typeof SH.newTestId === "function" ? SH.newTestId() : ("SH-T" + Math.floor(1000 + Math.random() * 9000));
     var guests = ["Alex Test", "María Sim", "Luis Demo", "Ana Prueba"];
@@ -319,18 +341,28 @@
           { id: "croqueta-fritas", name: "Pan con croqueta y papas", qty: 1, note: "", cents: 800 }
         ],
         sub: 2500, tax: 175, total: 2675
+      },
+      cart: {
+        items: [
+          { id: "medianoche", name: "Media noche", qty: 1, note: "", cents: 1300 },
+          { id: "colada", name: "Colada", qty: 1, note: "", cents: 300 }
+        ],
+        sub: 1600, tax: 112, fee: 250, total: 1962
       }
     };
-    var pack = packs[kind] || packs.flash;
+    var wantCart = kind === "cart" || kind === "carrito";
+    var pack = packs[wantCart ? "cart" : kind] || packs.flash;
+    var dropInfo = wantCart ? simDropNearHouse() : null;
+    var fee = dropInfo ? (pack.fee != null ? pack.fee : 250) : 0;
     return {
       id: id,
       purchaseId: typeof SH.newPurchaseId === "function" ? SH.newPurchaseId() : ("pi_sh_test_" + id),
       created: new Date().toISOString(),
       items: pack.items,
-      service: "recoger",
-      drop: null,
-      miles: 0,
-      eta: HOUSE.prepMin || 18,
+      service: dropInfo ? "carrito" : "recoger",
+      drop: dropInfo ? dropInfo.drop : null,
+      miles: dropInfo ? dropInfo.miles : 0,
+      eta: dropInfo ? dropInfo.eta : (HOUSE.prepMin || 18),
       guest: { name: guest, phone: "7865550199", email: "", google: false },
       pay: "efectivo",
       paid: true,
@@ -339,7 +371,7 @@
       status: "nueva",
       test: true,
       sub: pack.sub,
-      fee: 0,
+      fee: fee,
       tax: pack.tax,
       total: pack.total
     };
@@ -348,8 +380,11 @@
   function sendSim(kind) {
     var order = buildTestOrder(kind);
     return SH.postOrder(order).then(function () {
-      simNote("Despachado a cocina + impresora: " + order.id + " · " + ((order.guest && order.guest.name) || "test"));
-      toast(order.guest.name + " → cocina", "prep");
+      var where = order.service === "carrito" && order.drop
+        ? " · mapa " + order.drop.label
+        : "";
+      simNote("Despachado a cocina + impresora: " + order.id + " · " + ((order.guest && order.guest.name) || "test") + where);
+      toast(order.guest.name + (order.service === "carrito" ? " · carrito → mapa" : " → cocina"), "prep");
       return refresh();
     });
   }
@@ -385,7 +420,7 @@
   }
 
   function sendBurst() {
-    var kinds = ["flash", "extras", "multi"];
+    var kinds = ["flash", "cart", "multi"];
     var chain = Promise.resolve();
     kinds.forEach(function (kind, i) {
       chain = chain.then(function () {
@@ -1287,10 +1322,12 @@
 
   var simFlash = document.getElementById("sim-flash");
   var simExtras = document.getElementById("sim-extras");
+  var simCart = document.getElementById("sim-cart");
   var simBurst = document.getElementById("sim-burst");
   var simClear = document.getElementById("sim-clear");
   if (simFlash) simFlash.addEventListener("click", function () { sendSim("flash"); });
   if (simExtras) simExtras.addEventListener("click", function () { sendSim("extras"); });
+  if (simCart) simCart.addEventListener("click", function () { sendSim("cart"); });
   if (simBurst) simBurst.addEventListener("click", sendBurst);
   if (simClear) simClear.addEventListener("click", clearSims);
   var closeReady = document.getElementById("close-ready");
