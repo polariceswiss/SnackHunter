@@ -235,7 +235,7 @@
           (order.paid ? " is-paid" : "") +
           (order.status === "nueva" ? " is-hot" : "") +
           '" data-id="' + order.id + '">' +
-          '<span class="ord">#' + String(index + 1).padStart(2, "0") + "</span>" +
+          '<span class="ord">#' + ("0" + (index + 1)).slice(-2) + "</span>" +
           badge +
           '<p class="who">' + escapeHtml((order.guest && order.guest.name) || "—") + "</p>" +
           '<p class="meta">' + escapeHtml(order.id) + " · " + escapeHtml(where(order)) + "</p>" +
@@ -426,13 +426,20 @@
 
   function printTicket(order) {
     var copies = Math.max(1, Math.min(5, Number(cfg.copies) || 1));
+    // Browser / solo-pantalla (impresión manual): un solo diálogo del sistema.
+    if (cfg.tech === "browser" || cfg.tech === "none") {
+      return printBrowser(order).catch(function () {
+        setMsg("No salió la comanda del sistema.", true);
+      });
+    }
     var chain = Promise.resolve();
-    for (var i = 0; i < copies; i++) {
+    var n;
+    for (n = 0; n < copies; n++) {
       chain = chain.then(function () { return printOnce(order); });
     }
     return chain.catch(function () {
       setMsg("No salió la comanda. Revisa Impresoras.", true);
-      if (cfg.tech === "network" || cfg.tech === "serial") openSettings();
+      openSettings();
     });
   }
 

@@ -109,10 +109,6 @@ class Handler(SimpleHTTPRequestHandler):
         if not host or len(host) > 120 or not (1 <= port <= 65535):
             self._json(400, {"error": "impresora"})
             return
-        # Block obvious non-LAN abuse targets
-        lowered = host.lower()
-        if lowered in {"localhost", "127.0.0.1", "::1"} or lowered.startswith("0."):
-            pass  # local kitchen PC proxy is fine
         raw = body.get("data")
         if not isinstance(raw, str) or not raw:
             self._json(400, {"error": "datos"})
@@ -281,10 +277,16 @@ class Handler(SimpleHTTPRequestHandler):
                 cents = int(line.get("cents") or 0)
             except (TypeError, ValueError):
                 cents = 0
+            try:
+                qty = int(line.get("qty") or 1)
+            except (TypeError, ValueError):
+                qty = 1
+            if qty < 1 or qty > 20:
+                qty = 1
             clean_items.append({
                 "id": str(line.get("id") or "")[:40],
                 "name": str(line.get("name") or "")[:80],
-                "qty": 1,
+                "qty": qty,
                 "note": str(line.get("note") or "")[:180],
                 "cents": cents if 0 <= cents <= 100000 else 0,
             })
