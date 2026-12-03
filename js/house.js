@@ -1137,6 +1137,12 @@
           kitchenNote: row.kitchenNote != null ? row.kitchenNote : remote.kitchenNote,
           kitchenSent: row.kitchenSent != null ? row.kitchenSent : remote.kitchenSent,
           kitchenSentAt: row.kitchenSentAt != null ? row.kitchenSentAt : remote.kitchenSentAt,
+          prepStartedAt: row.prepStartedAt != null ? row.prepStartedAt : remote.prepStartedAt,
+          readyAt: row.readyAt != null ? row.readyAt : remote.readyAt,
+          prepSecs: row.prepSecs != null ? row.prepSecs : remote.prepSecs,
+          closedAt: row.closedAt != null ? row.closedAt : remote.closedAt,
+          closedAs: row.closedAs != null ? row.closedAs : remote.closedAs,
+          previousStatus: row.previousStatus != null ? row.previousStatus : remote.previousStatus,
           allergy: row.allergy != null ? row.allergy : remote.allergy,
           updatedAt: row.updatedAt || remote.updatedAt
         });
@@ -1207,14 +1213,86 @@
       paid: true,
       kitchenSent: true,
       kitchenSentAt: new Date().toISOString(),
-      status: "nueva"
+      status: "nueva",
+      closedAt: "",
+      closedAs: ""
     });
+  }
+
+  /** Prep clock: seconds from prep start (or kitchen send) to ready / now. */
+  function prepSecsOf(order) {
+    if (!order) return null;
+    if (order.prepSecs != null && isFinite(Number(order.prepSecs))) return Math.max(0, Math.round(Number(order.prepSecs)));
+    var start = Date.parse(order.prepStartedAt || order.kitchenSentAt || "") || 0;
+    if (!start) return null;
+    var end = Date.parse(order.readyAt || "") || 0;
+    if (!end && (order.status === "plancha" || order.status === "lista")) end = Date.now();
+    if (!end) return null;
+    return Math.max(0, Math.round((end - start) / 1000));
+  }
+
+  function prepLabel(order) {
+    var secs = prepSecsOf(order);
+    if (secs == null) return "";
+    var m = Math.floor(secs / 60);
+    var s = secs % 60;
+    if (m >= 60) {
+      var h = Math.floor(m / 60);
+      return h + " h " + (m % 60) + " min";
+    }
+    if (m <= 0) return s + " s";
+    if (m < 10 && s) return m + " min " + s + " s";
+    return m + " min";
+  }
+
+  /** Stamp plancha / listo with prep timing fields. */
+  function markKitchenProgress(id, kind, extra) {
+    var now = new Date().toISOString();
+    var patch = Object.assign({}, extra || {});
+    if (kind === "plancha") {
+      patch.status = "plancha";
+      patch.kitchenResult = patch.kitchenResult || "prep";
+      patch.prepStartedAt = now;
+    } else if (kind === "lista") {
+      patch.status = "lista";
+      if (!patch.kitchenResult) patch.kitchenResult = "ok";
+      patch.readyAt = now;
+      var hit = (localOrders() || []).find(function (o) { return o && o.id === id; });
+      var start = Date.parse((hit && (hit.prepStartedAt || hit.kitchenSentAt)) || "") || Date.parse(now);
+      patch.prepSecs = Math.max(0, Math.round((Date.parse(now) - start) / 1000));
+      if (hit && !hit.prepStartedAt) patch.prepStartedAt = hit.kitchenSentAt || now;
+    }
+    return patchOrder(id, patch);
   }
 
   /** Boss desk: close a ready ticket out of the live board. */
   function closeReadyOrder(id, how) {
     var status = how === "entregada" ? "entregada" : "recogida";
-    return patchOrder(id, { status: status, paid: true });
+    var hit = (localOrders() || []).find(function (o) { return o && o.id === id; });
+    return patchOrder(id, {
+      status: status,
+      paid: true,
+      closedAt: new Date().toISOString(),
+      closedAs: status,
+      previousStatus: (hit && hit.status) || "lista"
+    });
+  }
+
+  /** Undo accidental close — bring ticket back to the live board. */
+  function reopenOrder(id) {
+    var hit = (localOrders() || []).find(function (o) { return o && o.id === id; });
+    var back = "lista";
+    if (hit && hit.previousStatus && hit.previousStatus !== "recogida" && hit.previousStatus !== "entregada" && hit.previousStatus !== "cancelada") {
+      back = hit.previousStatus;
+    } else if (hit && !hit.kitchenSent) {
+      back = "nueva";
+    }
+    return patchOrder(id, {
+      status: back,
+      closedAt: "",
+      closedAs: "",
+      previousStatus: ""
+    });
   }
 
   function patchOrder(id, patch) {
@@ -1608,6 +1686,10 @@
     playSfx: playSfx,
     dispatchToKitchen: dispatchToKitchen,
     closeReadyOrder: closeReadyOrder,
+    reopenOrder: reopenOrder,
+    markKitchenProgress: markKitchenProgress,
+    prepSecsOf: prepSecsOf,
+    prepLabel: prepLabel,
     newId: newId,
     newTestId: newTestId,
     newPurchaseId: newPurchaseId,

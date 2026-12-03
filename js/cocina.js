@@ -278,9 +278,10 @@
   function live(list) {
     return (list || []).filter(function (order) {
       if (ackedLista[order.id] && order.status === "lista") return false;
+      // Only after caja "Enviar a cocina" — paid alone does not enter the rail.
+      if (!order.kitchenSent) return false;
       if (order.status === "plancha" || order.status === "lista") return true;
-      // Nueva only after boss dispatch (kitchenSent) or paid mark.
-      return order.status === "nueva" && (!!order.kitchenSent || !!order.paid);
+      return order.status === "nueva";
     }).sort(function (a, b) {
       return String(a.created || "").localeCompare(String(b.created || ""));
     });
@@ -344,13 +345,11 @@
     (all || []).forEach(function (order) {
       if (!order || !order.id) return;
       var was = seen[order.id];
-      var sent = !!(order.kitchenSent || order.paid);
       seen[order.id] = { status: order.status, paid: !!order.paid, kitchenSent: !!order.kitchenSent };
       if (firstBoot) return;
-      // Boss dispatch (kitchenSent) or first paid mark → flash + silent auto-print.
+      // Only caja "Enviar a cocina" → flash + silent auto-print on kitchen printer.
       var justSent = order.kitchenSent && (!was || !was.kitchenSent);
-      var justPaid = order.paid && (!was || !was.paid);
-      if (sent && (justSent || justPaid)) showFlash(order);
+      if (justSent) showFlash(order);
     });
   }
 
@@ -409,7 +408,11 @@
         month: "short", day: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit"
       }));
       var mins = Math.max(0, Math.round((Date.now() - created.getTime()) / 60000));
-      bits.push(mins < 1 ? "ahora" : mins + " min");
+      bits.push(mins < 1 ? "ahora" : mins + " min en cola");
+    }
+    var prep = window.SH && typeof SH.prepLabel === "function" ? SH.prepLabel(order) : "";
+    if (prep) {
+      bits.push(order.status === "lista" || order.readyAt ? ("prep " + prep) : ("lleva " + prep));
     }
     if (updated && !isNaN(updated.getTime()) && order.status && order.status !== "nueva") {
       bits.push("upd " + updated.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit", second: "2-digit" }));
@@ -878,16 +881,35 @@
     }
     var prep = event.target.closest("button[data-prep]");
     if (prep) {
-      setStatus(prep.getAttribute("data-prep"), { status: "plancha", kitchenResult: "prep" }, "Preparar");
+      var pid = prep.getAttribute("data-prep");
+      if (window.SH && typeof SH.markKitchenProgress === "function") {
+        SH.markKitchenProgress(pid, "plancha").then(function () {
+          paintFromLocal();
+          showStar("Preparar");
+          return refresh();
+        });
+      } else {
+        setStatus(pid, { status: "plancha", kitchenResult: "prep", prepStartedAt: new Date().toISOString() }, "Preparar");
+      }
       return;
     }
     var ready = event.target.closest("button[data-ready]");
     if (ready) {
-      setStatus(ready.getAttribute("data-ready"), {
-        status: "lista",
-        kitchenResult: "ok",
-        kitchenNote: ""
-      }, "¡Listo!");
+      var rid = ready.getAttribute("data-ready");
+      if (window.SH && typeof SH.markKitchenProgress === "function") {
+        SH.markKitchenProgress(rid, "lista", { kitchenResult: "ok", kitchenNote: "" }).then(function () {
+          paintFromLocal();
+          showStar("¡Listo!");
+          return refresh();
+        });
+      } else {
+        setStatus(rid, {
+          status: "lista",
+          kitchenResult: "ok",
+          kitchenNote: "",
+          readyAt: new Date().toISOString()
+        }, "¡Listo!");
+      }
       return;
     }
     var notes = event.target.closest("button[data-notes]");
@@ -918,11 +940,21 @@
       event.preventDefault();
       var text = ($("note-text") && $("note-text").value || "").trim();
       if (!noteOrderId || !text) return;
-      setStatus(noteOrderId, {
-        status: "lista",
-        kitchenResult: "notes",
-        kitchenNote: text
-      }, "Con notas");
+      var nid = noteOrderId;
+      if (window.SH && typeof SH.markKitchenProgress === "function") {
+        SH.markKitchenProgress(nid, "lista", { kitchenResult: "notes", kitchenNote: text }).then(function () {
+          paintFromLocal();
+          showStar("Con notas");
+          return refresh();
+        });
+      } else {
+        setStatus(nid, {
+          status: "lista",
+          kitchenResult: "notes",
+          kitchenNote: text,
+          readyAt: new Date().toISOString()
+        }, "Con notas");
+      }
       closeNoteModal();
     });
   }

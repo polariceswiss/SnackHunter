@@ -164,10 +164,10 @@
         bits.push('<button type="button" class="boss ready" data-close="' + order.id + '" data-how="entregada">Cerrar · entregado</button>');
       }
     } else if (order.status === "plancha") {
-      bits.push('<button type="button" data-status="lista" data-id="' + order.id + '">Marcar listo</button>');
-      bits.push('<button class="ghost" type="button" data-status="cancelada" data-id="' + order.id + '">Cancelar</button>');
+      bits.push('<button type="button" data-mark-ready="' + order.id + '">Marcar listo</button>');
+      bits.push('<button class="ghost" type="button" data-cancel="' + order.id + '">Cancelar</button>');
     } else if (order.status === "nueva") {
-      bits.push('<button class="ghost" type="button" data-status="cancelada" data-id="' + order.id + '">Cancelar</button>');
+      bits.push('<button class="ghost" type="button" data-cancel="' + order.id + '">Cancelar</button>');
     } else if (order.status === "carrito") {
       bits.push('<button type="button" class="boss ready" data-close="' + order.id + '" data-how="entregada">Cerrar · entregado</button>');
     }
@@ -390,13 +390,19 @@
     var guest = order.guest || {};
     var title = dishTitle(order);
     var delay = Math.min(index || 0, 8) * 55;
+    var prepBit = window.SH && typeof SH.prepLabel === "function" ? SH.prepLabel(order) : "";
     var kitchen = "";
     if (order.kitchenNote) {
-      kitchen = '<p class="ticket-kitchen is-notes">Cocina: ' + escapeHtml(order.kitchenNote) + "</p>";
+      kitchen = '<p class="ticket-kitchen is-notes">Cocina: ' + escapeHtml(order.kitchenNote) +
+        (prepBit ? " · " + escapeHtml(prepBit) : "") + "</p>";
     } else if (order.status === "lista" || order.kitchenResult === "ok") {
-      kitchen = '<p class="ticket-kitchen is-ok">Cocina: LISTO</p>';
+      kitchen = '<p class="ticket-kitchen is-ok">Cocina: LISTO' +
+        (prepBit ? " · prep " + escapeHtml(prepBit) : "") + "</p>";
     } else if (order.status === "plancha" || order.kitchenResult === "prep") {
-      kitchen = '<p class="ticket-kitchen is-prep">Cocina: PREPARANDO</p>';
+      kitchen = '<p class="ticket-kitchen is-prep">Cocina: PREPARANDO' +
+        (prepBit ? " · " + escapeHtml(prepBit) : "") + "</p>";
+    } else if (prepBit && order.kitchenSent) {
+      kitchen = '<p class="ticket-kitchen is-prep">En cocina · ' + escapeHtml(prepBit) + "</p>";
     }
     var stamp = "";
     try {
@@ -503,7 +509,9 @@
         '<article class="dash-card is-' + tone + '">' +
           '<p class="dash-id">' + escapeHtml(order.id) + "</p>" +
           '<h3>' + escapeHtml(dishTitle(order)) + "</h3>" +
-          '<p>' + escapeHtml((order.guest && order.guest.name) || "—") + " · " + escapeHtml(statusLabel(order)) + "</p>" +
+          '<p>' + escapeHtml((order.guest && order.guest.name) || "—") + " · " + escapeHtml(statusLabel(order)) +
+            ((window.SH && typeof SH.prepLabel === "function" && SH.prepLabel(order))
+              ? " · " + escapeHtml(SH.prepLabel(order)) : "") + "</p>" +
           (order.kitchenNote ? '<p class="dash-note">' + escapeHtml(order.kitchenNote) + "</p>" : "") +
           '<p class="dash-total">' + SH.money(order.total) + "</p>" +
         "</article>"
@@ -587,12 +595,13 @@
         sum += amount;
         countPaid += 1;
       }
+      var prepLed = window.SH && typeof SH.prepLabel === "function" ? SH.prepLabel(order) : "";
       return (
         "<tr class=\"" + (order.status === "cancelada" ? "is-cancel" : "") + "\">" +
           "<td>" + escapeHtml(when(order)) + "</td>" +
           "<td><code>" + escapeHtml(order.id) + "</code></td>" +
           "<td>" + escapeHtml((order.guest && order.guest.name) || "—") + "</td>" +
-          "<td>" + escapeHtml(dishTitle(order)) + "</td>" +
+          "<td>" + escapeHtml(dishTitle(order)) + (prepLed ? "<br><span class=\"ledger-prep\">prep " + escapeHtml(prepLed) + "</span>" : "") + "</td>" +
           "<td>" + escapeHtml(statusLabel(order)) + (order.paid ? " · pagado" : "") + "</td>" +
           "<td class=\"num\">" + SH.money(amount) + "</td>" +
         "</tr>"
@@ -600,6 +609,53 @@
     }).join("") : '<tr class="empty-row"><td colspan="6">No hay compras en este periodo.</td></tr>';
     if (totalNode) totalNode.textContent = SH.money(sum);
     if (foot) foot.textContent = countPaid + (countPaid === 1 ? " compra · total" : " compras · total");
+  }
+
+  function paintRecentClosed(rows) {
+    var box = document.getElementById("recent-closed-list");
+    var section = document.getElementById("recent-closed");
+    if (!box) return;
+    var cutoff = Date.now() - 36 * 3600000;
+    var recent = (rows || []).filter(function (order) {
+      if (!order) return false;
+      if (order.status !== "entregada" && order.status !== "recogida" && order.status !== "cancelada") return false;
+      var t = Date.parse(order.closedAt || order.updatedAt || order.created || "") || 0;
+      return t >= cutoff;
+    }).sort(function (a, b) {
+      return String(b.closedAt || b.updatedAt || b.created || "").localeCompare(String(a.closedAt || a.updatedAt || a.created || ""));
+    }).slice(0, 12);
+    if (section) section.hidden = !recent.length;
+    if (!recent.length) {
+      box.innerHTML = '<p class="empty"><span class="empty-title">Nada cerrado aún</span><span class="empty-sub">Si cierras uno por error, vuelve aquí</span></p>';
+      return;
+    }
+    box.innerHTML = recent.map(function (order) {
+      var guest = (order.guest && order.guest.name) || "Sin nombre";
+      var prep = window.SH && typeof SH.prepLabel === "function" ? SH.prepLabel(order) : "";
+      var whenClosed = "";
+      try {
+        var d = new Date(order.closedAt || order.updatedAt || order.created);
+        if (!isNaN(d.getTime())) {
+          whenClosed = d.toLocaleTimeString("es", { hour: "numeric", minute: "2-digit" });
+        }
+      } catch (e) {}
+      return (
+        '<button type="button" class="recent-closed-card" data-reopen="' + escapeHtml(order.id) + '">' +
+          '<span class="recent-closed-top">' +
+            '<code>' + escapeHtml(order.id) + "</code>" +
+            '<span class="badge status-' + escapeHtml(order.status || "") + '">' + escapeHtml(statusLabel(order)) + "</span>" +
+          "</span>" +
+          '<strong>' + escapeHtml(guest) + "</strong>" +
+          '<span class="recent-closed-meta">' +
+            escapeHtml(dishTitle(order)) +
+            (whenClosed ? " · " + escapeHtml(whenClosed) : "") +
+            (prep ? " · prep " + escapeHtml(prep) : "") +
+            " · " + SH.money(order.total) +
+          "</span>" +
+          '<span class="recent-closed-cta">Reactivar</span>' +
+        "</button>"
+      );
+    }).join("");
   }
 
   function paintGuests(rows) {
@@ -634,6 +690,7 @@
       : '<p class="empty"><span class="empty-title">Sin pedidos activos</span><span class="empty-sub">Despacha desde aquí cuando llegue uno</span></p>';
     paintDash(live);
     notifyKitchen(live);
+    paintRecentClosed(allOrders);
     paintGuests(allOrders);
     paintLedger();
     paintMap(live);
@@ -820,12 +877,53 @@
       setTimeout(function () {
         var closer = typeof SH.closeReadyOrder === "function"
           ? SH.closeReadyOrder(cid, how)
-          : SH.patchOrder(cid, { status: how, paid: true });
+          : SH.patchOrder(cid, {
+            status: how,
+            paid: true,
+            closedAt: new Date().toISOString(),
+            closedAs: how,
+            previousStatus: "lista"
+          });
         closer.then(function () {
           toast("Pedido cerrado", "ok");
           return refresh();
         });
       }, 280);
+      return;
+    }
+    var reopen = event.target.closest("[data-reopen]");
+    if (reopen) {
+      var rid = reopen.getAttribute("data-reopen");
+      var reopenFn = typeof SH.reopenOrder === "function"
+        ? SH.reopenOrder(rid)
+        : SH.patchOrder(rid, { status: "lista", closedAt: "", closedAs: "", previousStatus: "" });
+      reopenFn.then(function () {
+        toast("Pedido reactivado", "prep");
+        return refresh();
+      });
+      return;
+    }
+    var markReady = event.target.closest("button[data-mark-ready]");
+    if (markReady) {
+      var mid = markReady.getAttribute("data-mark-ready");
+      var readyFn = typeof SH.markKitchenProgress === "function"
+        ? SH.markKitchenProgress(mid, "lista", { kitchenResult: "ok" })
+        : SH.patchOrder(mid, { status: "lista", kitchenResult: "ok", readyAt: new Date().toISOString() });
+      readyFn.then(function () { return refresh(); });
+      return;
+    }
+    var cancelBtn = event.target.closest("button[data-cancel]");
+    if (cancelBtn) {
+      var xid = cancelBtn.getAttribute("data-cancel");
+      SH.patchOrder(xid, {
+        status: "cancelada",
+        closedAt: new Date().toISOString(),
+        closedAs: "cancelada",
+        previousStatus: "nueva"
+      }).then(function () {
+        toast("Pedido cancelado", "notes");
+        return refresh();
+      });
       return;
     }
     var btn = event.target.closest("button[data-id]");
@@ -839,6 +937,8 @@
   document.getElementById("orders").addEventListener("click", onTicketClick);
   var historyBox = document.getElementById("history");
   if (historyBox) historyBox.addEventListener("click", onTicketClick);
+  var recentClosedBox = document.getElementById("recent-closed-list");
+  if (recentClosedBox) recentClosedBox.addEventListener("click", onTicketClick);
 
   var ledgerTabsBox = document.getElementById("ledger-tabs");
   if (ledgerTabsBox) {

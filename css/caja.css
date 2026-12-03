@@ -827,6 +827,90 @@ input {
 .history { padding: 0 1.2rem 2rem; }
 .history .ticket { opacity: 0.9; }
 
+.recent-closed {
+  padding: 1.4rem 1.2rem 2rem;
+  border-top: 1px solid rgba(243, 238, 230, 0.08);
+}
+.recent-closed .board-lede {
+  margin: 0.35rem 0 0;
+  max-width: 36rem;
+  color: rgba(243, 238, 230, 0.55);
+  font-size: 0.95rem;
+}
+.recent-closed-list {
+  display: grid;
+  gap: 0.7rem;
+  margin-top: 1rem;
+}
+@media (min-width: 720px) {
+  .recent-closed-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1100px) {
+  .recent-closed-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .recent-closed { padding-inline: 4vw; }
+}
+.recent-closed-card {
+  display: grid;
+  gap: 0.35rem;
+  text-align: left;
+  padding: 0.95rem 1rem 1.05rem;
+  border-radius: 1rem;
+  border: 1px solid rgba(243, 238, 230, 0.14);
+  background: linear-gradient(165deg, rgba(255, 255, 255, 0.05), rgba(0, 0, 0, 0.28));
+  color: inherit;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.2s ease, background 0.2s ease;
+  animation: ticket-in 0.4s ease both;
+}
+.recent-closed-card:hover,
+.recent-closed-card:focus-visible {
+  border-color: rgba(224, 168, 74, 0.55);
+  background: linear-gradient(165deg, rgba(224, 168, 74, 0.12), rgba(0, 0, 0, 0.32));
+  transform: translateY(-1px);
+  outline: none;
+}
+.recent-closed-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+.recent-closed-top code {
+  font-size: 0.78rem;
+  letter-spacing: 0.04em;
+  color: rgba(243, 238, 230, 0.62);
+}
+.recent-closed-card strong {
+  font-family: var(--serif);
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.recent-closed-meta {
+  font-size: 0.86rem;
+  line-height: 1.35;
+  color: rgba(243, 238, 230, 0.58);
+}
+.recent-closed-cta {
+  margin-top: 0.25rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--mustard);
+  font-weight: 700;
+}
+.ledger-prep {
+  display: inline-block;
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  color: rgba(224, 168, 74, 0.85);
+  letter-spacing: 0.02em;
+}
+
 .ledger { padding: 1.6rem 1.2rem 2.4rem; }
 .ledger-head { margin-bottom: 1rem; }
 .ledger-tabs {

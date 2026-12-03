@@ -482,7 +482,33 @@ class Handler(SimpleHTTPRequestHandler):
             change["kitchenSent"] = bool(patch.get("kitchenSent"))
         if "kitchenSentAt" in patch:
             change["kitchenSentAt"] = str(patch.get("kitchenSentAt") or "").strip()[:40]
-        if not any(key in change for key in ("status", "paid", "kitchenNote", "kitchenResult", "kitchenSent", "kitchenSentAt")):
+        for stamp_key in ("prepStartedAt", "readyAt", "closedAt", "closedAs", "previousStatus"):
+            if stamp_key in patch:
+                change[stamp_key] = str(patch.get(stamp_key) or "").strip()[:40]
+        if "prepSecs" in patch:
+            try:
+                secs = int(patch.get("prepSecs"))
+            except (TypeError, ValueError):
+                secs = None
+            if secs is not None and 0 <= secs <= 86400:
+                change["prepSecs"] = secs
+        if not any(
+            key in change
+            for key in (
+                "status",
+                "paid",
+                "kitchenNote",
+                "kitchenResult",
+                "kitchenSent",
+                "kitchenSentAt",
+                "prepStartedAt",
+                "readyAt",
+                "prepSecs",
+                "closedAt",
+                "closedAs",
+                "previousStatus",
+            )
+        ):
             self._json(400, {"error": "mal"})
             return
         # Stamp so desks merge without wiping fresher kitchen/caja moves.

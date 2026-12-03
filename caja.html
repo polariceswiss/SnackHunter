@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;1,9..144,500&family=Outfit:wght@400;500;600;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-  <link rel="stylesheet" href="css/caja.css?v=15">
+  <link rel="stylesheet" href="css/caja.css?v=16">
 </head>
 <body>
   <div class="atmosphere" aria-hidden="true"></div>
@@ -88,6 +88,14 @@
             <div id="orders"></div>
           </div>
           <div class="map-wrap" id="caja-map"></div>
+        </section>
+        <section class="recent-closed" id="recent-closed">
+          <div class="dash-head">
+            <p class="kicker">Descuido</p>
+            <h2>Cerrados recientes.</h2>
+            <p class="board-lede">Toca uno para reactivarlo si se cerró sin querer.</p>
+          </div>
+          <div id="recent-closed-list" class="recent-closed-list"></div>
         </section>
         <section class="guests" id="guests">
           <div class="dash-head">
@@ -174,7 +182,7 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
-  <script src="js/house.js?v=39"></script>
-  <script src="js/caja.js?v=21"></script>
+  <script src="js/house.js?v=40"></script>
+  <script src="js/caja.js?v=22"></script>
 </body>
 </html>

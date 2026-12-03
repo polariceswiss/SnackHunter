@@ -594,8 +594,7 @@
       if (line.wish && line.wish.trim()) bits.push(line.wish.trim());
       return { id: line.id, name: item.name, qty: 1, note: bits.join(", "), cents: SH.lineCents(line) };
     });
-    // Mostrador / commitment at checkout counts as ready for kitchen.
-    // Cash/card/zelle on arrival stay unpaid until caja marks them.
+    // Mostrador can mark paid at checkout, but kitchen only after caja "Enviar a cocina".
     var paidNow = pay === "mostrador";
     var purchaseId = typeof SH.newPurchaseId === "function" ? SH.newPurchaseId() : ("pi_sh_" + Date.now().toString(36));
     var allergyField = document.getElementById("who-allergy");
@@ -620,8 +619,8 @@
       allergy: allergy,
       pay: pay,
       paid: paidNow,
-      kitchenSent: !!paidNow,
-      kitchenSentAt: paidNow ? new Date().toISOString() : "",
+      kitchenSent: false,
+      kitchenSentAt: "",
       status: "nueva",
       sub: bill.sub,
       fee: bill.fee,
