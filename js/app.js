@@ -61,7 +61,11 @@
     root.querySelectorAll("[data-add]").forEach(function (btn) {
       btn.addEventListener("click", function () {
         if (needsGoogleGate()) {
-          demandGoogle();
+          demandGoogle(tr(
+            "Para añadir platos a la cesta, entra con Google.",
+            "To add dishes to the basket, sign in with Google.",
+            "Pour ajouter des plats au panier, connecte-toi avec Google."
+          ));
           return;
         }
         SH.addLine(btn.getAttribute("data-add"));
@@ -213,17 +217,55 @@
     if (note) {
       note.hidden = false;
       note.textContent = reason || tr(
-        "Para pedir, entra con Google. Tus credenciales van directo a Google — esta casa no guarda tu contraseña.",
-        "To order, sign in with Google. Your credentials go to Google — this house never stores your password.",
-        "Pour commander, connecte-toi avec Google. Tes identifiants vont chez Google — cette maison ne garde pas ton mot de passe."
+        "Para añadir a la cesta u ordenar con Snack, entra con Google. Tu clave se queda en Google — aquí solo el nombre y el correo confirmados.",
+        "To add to the basket or order with Snack, sign in with Google. Your password stays with Google — here only the confirmed name and email.",
+        "Pour ajouter au panier ou commander avec Snack, connecte-toi avec Google. Ton mot de passe reste chez Google — ici seulement le nom et l'e-mail confirmés."
       );
     }
     mountGoogle();
   }
 
+  var pendingAfterConsent = null;
+
+  function openConsent(thenFn) {
+    pendingAfterConsent = typeof thenFn === "function" ? thenFn : null;
+    var sheet = document.getElementById("consent-sheet");
+    if (!sheet) {
+      if (pendingAfterConsent) pendingAfterConsent();
+      return;
+    }
+    sheet.hidden = false;
+  }
+
+  function closeConsent() {
+    var sheet = document.getElementById("consent-sheet");
+    if (sheet) sheet.hidden = true;
+  }
+
+  function decideConsent(agree) {
+    if (typeof SH.saveConsent === "function") SH.saveConsent(agree);
+    closeConsent();
+    var next = pendingAfterConsent;
+    pendingAfterConsent = null;
+    if (typeof next === "function") next();
+  }
+
+  function ensureConsentThen(fn) {
+    if (typeof SH.hasConsentDecision === "function" && SH.hasConsentDecision()) {
+      fn();
+      return;
+    }
+    openConsent(fn);
+  }
+
   function openDrawer(view) {
-    if (needsGoogleGate() && (view === "cart" || view === "check" || !view)) {
-      demandGoogle();
+    // Browse + look at basket freely. Google only when checking out (or adding / Snack AI).
+    if (needsGoogleGate() && view === "check") {
+      demandGoogle(tr(
+        "Para dejar el pedido hace falta Google.",
+        "Google sign-in is required to place the order.",
+        "La connexion Google est requise pour laisser la commande."
+      ));
       return;
     }
     document.getElementById("scrim").hidden = false;
@@ -439,6 +481,10 @@
       demandGoogle();
       return;
     }
+    ensureConsentThen(commitOrder);
+  }
+
+  function commitOrder() {
     var name = document.getElementById("who-name").value.trim();
     var phone = document.getElementById("who-phone").value.trim();
     if (name.length < 2 || phone.length < 7) {
@@ -506,10 +552,21 @@
       total: bill.total
     };
     SH.saveProfile({ name: name, phone: phone, email: (SH.profile() && SH.profile().email) || "", google: SH.profile() && SH.profile().google });
-    SH.postOrder(order).then(function () {
-      SH.clearCart();
-      showTicket(order);
-      paintMine();
+    SH.postOrder(order).then(function (saved) {
+      var ticket = saved && saved.id ? saved : order;
+      var vaultPromise = (typeof SH.hasConsent === "function" && SH.hasConsent() && typeof SH.postVault === "function")
+        ? SH.postVault({
+            orderId: ticket.id,
+            pay: ticket.pay,
+            totalCents: ticket.total,
+            guest: ticket.guest
+          })
+        : Promise.resolve({ skipped: true });
+      return vaultPromise.then(function () {
+        SH.clearCart();
+        showTicket(ticket);
+        paintMine();
+      });
     });
   }
 
@@ -889,8 +946,16 @@
       openDrawer("cart");
     });
     document.addEventListener("sh:need-google", function () {
-      demandGoogle();
+      demandGoogle(tr(
+        "Para ordenar con Snack AI hace falta entrar con Google. Puedes seguir mirando la carta sin sesión.",
+        "To order with Snack AI you need Google sign-in. You can keep browsing the menu without signing in.",
+        "Pour commander avec Snack AI, il faut Google. Tu peux continuer à lire la carte sans session."
+      ));
     });
+    var yes = document.getElementById("consent-yes");
+    var no = document.getElementById("consent-no");
+    if (yes) yes.addEventListener("click", function () { decideConsent(true); });
+    if (no) no.addEventListener("click", function () { decideConsent(false); });
     document.addEventListener("sh:go-section", function (event) {
       var detail = event.detail || {};
       var section = detail.section;
@@ -1007,13 +1072,47 @@
       paintPay();
       paintMine();
     });
+  var lastBookSig = "";
+  function bookSig() {
+    try {
+      return (localStorage.getItem("sh.prices") || "") + "|" + (localStorage.getItem("sh.settings") || "");
+    } catch (e) {
+      return "";
+    }
+  }
+  function refreshBookLive() {
+    return SH.pullBook().then(function () {
+      var sig = bookSig();
+      if (sig === lastBookSig) return;
+      lastBookSig = sig;
+      renderMenu();
+      renderCart();
+      paintDrop();
+      paintPay();
+      paintAccount();
+    });
+  }
+
   SH.pullBook().then(function () {
+    lastBookSig = bookSig();
     renderMenu();
     renderCart();
     paintDrop();
     paintAccount();
     mountGoogle();
   });
+  if (typeof SH.startRealtime === "function") {
+    SH.startRealtime(function (meta) {
+      var reason = meta && meta.reason;
+      if (reason === "ping") return;
+      refreshBookLive();
+    }, { visibleMs: 3500, hiddenMs: 12000 });
+  } else if (typeof SH.onHouseChange === "function") {
+    SH.onHouseChange(function (event) {
+      var key = event && event.detail && event.detail.key;
+      if (!key || key === "sh.prices" || key === "sh.settings") refreshBookLive();
+    });
+  }
   bootGateReadout();
   mountMap();
   window.addEventListener("load", function () {

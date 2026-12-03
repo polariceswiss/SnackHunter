@@ -5,5 +5,7 @@ __pycache__/
 data/orders.json
 data/book.json
 data/chat.json
+data/vault.jsonl
+data/.vault_key
 _kb_payload.txt
 grok_logs.csv

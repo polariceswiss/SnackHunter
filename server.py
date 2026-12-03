@@ -16,14 +16,18 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(ROOT, "data", "orders.json")
 BOOK = os.path.join(ROOT, "data", "book.json")
 CHAT = os.path.join(ROOT, "data", "chat.json")
+VAULT = os.path.join(ROOT, "data", "vault.jsonl")
+VAULT_KEY_FILE = os.path.join(ROOT, "data", ".vault_key")
 LOCK = threading.Lock()
 STREAM_LOCK = threading.Lock()
 STREAM_CLIENTS = []
 ORDERS_REV = 0
+BOOK_REV = 0
 DEFAULT_PIN = "3799"
 STATUSES = {"nueva", "plancha", "carrito", "lista", "entregada", "recogida", "cancelada"}
 PAYS = {"efectivo", "tarjeta", "zelle", "mostrador"}
 CHAT_ROLES = {"boss", "crew"}
+CONSENT_VERSION = 1
 
 
 def _notify_orders():
@@ -34,9 +38,111 @@ def _notify_orders():
         clients = list(STREAM_CLIENTS)
     for queue in clients:
         try:
-            queue.put_nowait(rev)
+            queue.put_nowait({"kind": "orders", "rev": rev})
         except Exception:
             pass
+
+
+def _notify_book():
+    global BOOK_REV
+    with STREAM_LOCK:
+        BOOK_REV += 1
+        rev = BOOK_REV
+        clients = list(STREAM_CLIENTS)
+    for queue in clients:
+        try:
+            queue.put_nowait({"kind": "book", "rev": rev})
+        except Exception:
+            pass
+
+
+def _vault_key():
+    """AES-256 key for guest vault. Never served over HTTP."""
+    env = (os.environ.get("SH_VAULT_KEY") or "").strip()
+    if env:
+        return __import__("hashlib").sha256(env.encode("utf-8")).digest()
+    os.makedirs(os.path.dirname(VAULT_KEY_FILE), exist_ok=True)
+    if os.path.exists(VAULT_KEY_FILE):
+        with open(VAULT_KEY_FILE, "rb") as handle:
+            raw = handle.read().strip()
+        if len(raw) >= 32:
+            return raw[:32]
+    key = os.urandom(32)
+    with open(VAULT_KEY_FILE, "wb") as handle:
+        handle.write(key)
+    try:
+        os.chmod(VAULT_KEY_FILE, 0o600)
+    except OSError:
+        pass
+    return key
+
+
+def _vault_encrypt(obj):
+    """Encrypt JSON with AES-256-GCM when available, else Fernet-like HMAC stream."""
+    raw = json.dumps(obj, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    key = _vault_key()
+    try:
+        from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+        nonce = os.urandom(12)
+        blob = AESGCM(key).encrypt(nonce, raw, b"snack-hunter-vault-v1")
+        return "gcm:" + base64.urlsafe_b64encode(nonce + blob).decode("ascii")
+    except Exception:
+        pass
+    # Stdlib fallback: XOR keystream from HMAC-SHA256 (not PCI; for PII envelope only).
+    import hashlib
+    import hmac as hm
+
+    nonce = os.urandom(16)
+    out = bytearray()
+    counter = 0
+    while len(out) < len(raw):
+        block = hm.new(key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest()
+        out.extend(block)
+        counter += 1
+    xored = bytes(a ^ b for a, b in zip(raw, out[: len(raw)]))
+    tag = hm.new(key, nonce + xored, hashlib.sha256).digest()[:16]
+    return "hs:" + base64.urlsafe_b64encode(nonce + tag + xored).decode("ascii")
+
+
+def _vault_decrypt(token):
+    if not isinstance(token, str) or ":" not in token:
+        return None
+    kind, payload = token.split(":", 1)
+    try:
+        blob = base64.urlsafe_b64decode(payload.encode("ascii"))
+    except Exception:
+        return None
+    key = _vault_key()
+    if kind == "gcm":
+        try:
+            from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
+            nonce, ct = blob[:12], blob[12:]
+            raw = AESGCM(key).decrypt(nonce, ct, b"snack-hunter-vault-v1")
+            return json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None
+    if kind == "hs" and len(blob) > 32:
+        import hashlib
+        import hmac as hm
+
+        nonce, tag, xored = blob[:16], blob[16:32], blob[32:]
+        expect = hm.new(key, nonce + xored, hashlib.sha256).digest()[:16]
+        if not hmac.compare_digest(tag, expect):
+            return None
+        out = bytearray()
+        counter = 0
+        while len(out) < len(xored):
+            block = hm.new(key, nonce + counter.to_bytes(4, "big"), hashlib.sha256).digest()
+            out.extend(block)
+            counter += 1
+        raw = bytes(a ^ b for a, b in zip(xored, out[: len(xored)]))
+        try:
+            return json.loads(raw.decode("utf-8"))
+        except Exception:
+            return None
+    return None
 
 
 def _load_dotenv():
@@ -120,6 +226,12 @@ class Handler(SimpleHTTPRequestHandler):
         if path == "/api/stream":
             self._stream_orders()
             return
+        if path == "/api/vault":
+            if not self._pin_ok():
+                self._json(401, {"error": "clave"})
+                return
+            self._json(200, self._list_vault())
+            return
         prefix = "/api/orders/"
         if path.startswith(prefix):
             oid = path[len(prefix):]
@@ -150,6 +262,7 @@ class Handler(SimpleHTTPRequestHandler):
         clean = {"prices": self._prices(book.get("prices")), "settings": self._settings(book.get("settings"))}
         with LOCK:
             self._write_book(clean)
+        _notify_book()
         self._json(200, {"prices": clean["prices"], "settings": self._public_settings(clean)})
 
     def do_POST(self):
@@ -159,6 +272,9 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == "/api/chat":
             self._post_chat()
+            return
+        if path == "/api/vault":
+            self._post_vault()
             return
         if path != "/api/orders":
             self.send_error(404)
@@ -291,22 +407,28 @@ class Handler(SimpleHTTPRequestHandler):
         if not ok:
             self._json(401, {"error": "clave"})
             return
-        q = queue.Queue(maxsize=8)
+        q = queue.Queue(maxsize=16)
         with STREAM_LOCK:
             STREAM_CLIENTS.append(q)
-            rev = ORDERS_REV
+            orev = ORDERS_REV
+            brev = BOOK_REV
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "keep-alive")
         self.end_headers()
         try:
-            self.wfile.write(("event: orders\ndata: {{\"rev\": %d}}\n\n" % rev).encode("utf-8"))
+            self.wfile.write(("event: orders\ndata: {\"rev\": %d}\n\n" % orev).encode("utf-8"))
+            self.wfile.write(("event: book\ndata: {\"rev\": %d}\n\n" % brev).encode("utf-8"))
             self.wfile.flush()
             while True:
                 try:
                     nxt = q.get(timeout=12)
-                    self.wfile.write(("event: orders\ndata: {{\"rev\": %d}}\n\n" % int(nxt)).encode("utf-8"))
+                    if isinstance(nxt, dict) and nxt.get("kind") == "book":
+                        self.wfile.write(("event: book\ndata: {\"rev\": %d}\n\n" % int(nxt.get("rev") or 0)).encode("utf-8"))
+                    else:
+                        rev = int(nxt.get("rev") if isinstance(nxt, dict) else nxt)
+                        self.wfile.write(("event: orders\ndata: {\"rev\": %d}\n\n" % rev).encode("utf-8"))
                     self.wfile.flush()
                 except queue.Empty:
                     self.wfile.write(b"event: ping\ndata: {}\n\n")
@@ -317,6 +439,83 @@ class Handler(SimpleHTTPRequestHandler):
             with STREAM_LOCK:
                 if q in STREAM_CLIENTS:
                     STREAM_CLIENTS.remove(q)
+
+    def _post_vault(self):
+        """Store encrypted guest/order envelope. No card numbers. Requires explicit consent."""
+        body = self._body()
+        if not isinstance(body, dict):
+            self._json(400, {"error": "mal"})
+            return
+        if body.get("consent") is not True:
+            self._json(403, {"error": "sin consentimiento"})
+            return
+        guest = body.get("guest") if isinstance(body.get("guest"), dict) else {}
+        pay = str(body.get("pay") or "").strip().lower()
+        if pay and pay not in PAYS:
+            self._json(400, {"error": "pago"})
+            return
+        # Never accept card PAN / CVV fields even if a client sends them.
+        for banned in ("card", "pan", "cvv", "cvc", "number", "cardNumber", "expiry"):
+            if banned in body or banned in guest:
+                self._json(400, {"error": "no tarjetas"})
+                return
+        record = {
+            "id": "v-" + os.urandom(6).hex(),
+            "created": __import__("datetime").datetime.utcnow().isoformat() + "Z",
+            "consentVersion": int(body.get("consentVersion") or CONSENT_VERSION),
+            "consentAt": str(body.get("consentAt") or "")[:40],
+            "orderId": str(body.get("orderId") or "")[:24],
+            "pay": pay,
+            "totalCents": int(body.get("totalCents") or 0),
+            "guest": {
+                "name": str(guest.get("name") or "").strip()[:80],
+                "phone": str(guest.get("phone") or "").strip()[:32],
+                "email": str(guest.get("email") or "").strip()[:120],
+                "google": bool(guest.get("google")),
+            },
+        }
+        if len(record["guest"]["name"]) < 2:
+            self._json(400, {"error": "huésped"})
+            return
+        token = _vault_encrypt(record)
+        with LOCK:
+            os.makedirs(os.path.dirname(VAULT), exist_ok=True)
+            with open(VAULT, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps({"enc": token, "id": record["id"], "at": record["created"]}, ensure_ascii=False) + "\n")
+        self._json(200, {"ok": True, "id": record["id"], "stored": "encrypted"})
+
+    def _list_vault(self):
+        rows = []
+        if not os.path.exists(VAULT):
+            return rows
+        with open(VAULT, "r", encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    meta = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                plain = _vault_decrypt(meta.get("enc") or "")
+                if not plain:
+                    rows.append({"id": meta.get("id"), "error": "no se pudo abrir"})
+                    continue
+                # Mask phone for staff list (last 4).
+                phone = str((plain.get("guest") or {}).get("phone") or "")
+                masked = ("•••" + phone[-4:]) if len(phone) >= 4 else "•••"
+                guest = dict(plain.get("guest") or {})
+                guest["phone"] = masked
+                rows.append({
+                    "id": plain.get("id"),
+                    "created": plain.get("created"),
+                    "orderId": plain.get("orderId"),
+                    "pay": plain.get("pay"),
+                    "totalCents": plain.get("totalCents"),
+                    "consentVersion": plain.get("consentVersion"),
+                    "guest": guest,
+                })
+        return rows[-100:]
 
     def _pin(self):
         settings = self._book().get("settings") or {}

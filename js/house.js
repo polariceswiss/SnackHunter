@@ -590,8 +590,8 @@
     function fire(reason) {
       if (stopped) return;
       var sig = signature();
-      // poll/sse/focus must always tick — localStorage sig alone misses LAN peer updates
-      var force = reason === "poll" || reason === "sse" || reason === "focus" || reason === "boot" || reason === "ping";
+      // poll/sse/focus/book must always tick — localStorage sig alone misses LAN peer updates
+      var force = reason === "poll" || reason === "sse" || reason === "focus" || reason === "boot" || reason === "ping" || reason === "book";
       if (!force && sig === lastSig) return;
       if (reason !== "ping") lastSig = sig;
       if (reason === "bus") setLink({ mode: "bus", sse: link.sse });
@@ -625,6 +625,7 @@
         if (es) es.close();
         es = new EventSource("/api/stream?pin=" + encodeURIComponent(pin));
         es.addEventListener("orders", function () { fire("sse"); });
+        es.addEventListener("book", function () { fire("book"); });
         es.addEventListener("ping", function () {
           setLink({ mode: "sse", sse: true, ok: true });
           fire("ping");
@@ -1186,6 +1187,57 @@
     }).catch(function () {});
   }
 
+  var CONSENT_VERSION = 1;
+
+  function consentRecord() {
+    return read("sh.consent", null);
+  }
+
+  function hasConsent() {
+    var c = consentRecord();
+    return !!(c && c.agree === true && Number(c.v) === CONSENT_VERSION);
+  }
+
+  function hasConsentDecision() {
+    var c = consentRecord();
+    return !!(c && (c.agree === true || c.agree === false) && Number(c.v) === CONSENT_VERSION);
+  }
+
+  function saveConsent(agree) {
+    var row = {
+      agree: !!agree,
+      v: CONSENT_VERSION,
+      at: new Date().toISOString()
+    };
+    write("sh.consent", row);
+    return row;
+  }
+
+  function postVault(payload) {
+    if (!hasConsent()) return Promise.resolve({ ok: false, skipped: "no-consent" });
+    var body = Object.assign({}, payload || {}, {
+      consent: true,
+      consentVersion: CONSENT_VERSION,
+      consentAt: (consentRecord() && consentRecord().at) || new Date().toISOString()
+    });
+    // Strip any accidental card fields client-side.
+    delete body.card;
+    delete body.pan;
+    delete body.cvv;
+    delete body.cvc;
+    delete body.cardNumber;
+    return fetch("/api/vault", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }).then(function (res) {
+      if (!res.ok) throw new Error("vault");
+      return res.json();
+    }).catch(function () {
+      return { ok: false, skipped: "offline" };
+    });
+  }
+
   window.SH = {
     HOUSE: HOUSE,
     GROUPS: GROUPS,
@@ -1226,6 +1278,12 @@
     pullBook: pullBook,
     pushBook: pushBook,
     onHouseChange: onHouseChange,
-    startRealtime: startRealtime
+    startRealtime: startRealtime,
+    consentRecord: consentRecord,
+    hasConsent: hasConsent,
+    hasConsentDecision: hasConsentDecision,
+    saveConsent: saveConsent,
+    postVault: postVault,
+    CONSENT_VERSION: CONSENT_VERSION
   };
 })();

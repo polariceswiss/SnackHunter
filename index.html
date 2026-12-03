@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <link rel="preload" href="assets/load-hunter.mp4?v=13" as="video" type="video/mp4">
-  <link rel="stylesheet" href="css/styles.css?v=50">
+  <link rel="stylesheet" href="css/styles.css?v=51">
   <link rel="stylesheet" href="css/order.css?v=43">
   <script type="application/ld+json">
   {
@@ -502,6 +502,23 @@
     </div>
   </aside>
 
+  <div id="consent-sheet" class="consent-sheet" hidden>
+    <div class="consent-panel" role="dialog" aria-modal="true" aria-labelledby="consent-title">
+      <p class="consent-kicker">Tu ficha</p>
+      <h2 id="consent-title">¿Guardamos tu pedido cifrado?</h2>
+      <p class="consent-lede">Puedes seguir viendo la carta sin esto. Si aceptas, la casa guarda una ficha mínima del pedido (nombre, teléfono, correo de Google, método de pago y total) <strong>cifrada</strong> en el servidor de la casa.</p>
+      <ul class="consent-points">
+        <li>No pedimos ni guardamos número de tarjeta ni CVV.</li>
+        <li>Google Sign-In: tu contraseña se queda en Google.</li>
+        <li>Puedes leer las <a href="politicas.html">políticas</a> antes de decidir.</li>
+      </ul>
+      <div class="consent-actions">
+        <button type="button" class="btn btn-ghost" id="consent-no">Seguir sin ficha</button>
+        <button type="button" class="btn btn-solid" id="consent-yes">De acuerdo</button>
+      </div>
+    </div>
+  </div>
+
   <nav class="dock" data-i18n-aria="dockLabel" aria-label="La casa">
     <a href="#top">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6H10v6H5a1 1 0 0 1-1-1z"/></svg>
@@ -530,10 +547,10 @@
   <script>window.MAP = window.L;</script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="js/i18n.js?v=13"></script>
-  <script src="js/house.js?v=28"></script>
-  <script src="js/app.js?v=38"></script>
+  <script src="js/house.js?v=31"></script>
+  <script src="js/app.js?v=39"></script>
   <script src="js/main.js?v=18"></script>
   <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
-  <script src="js/voice.js?v=9"></script>
+  <script src="js/voice.js?v=10"></script>
 </body>
 </html>
