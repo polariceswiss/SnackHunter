@@ -1183,6 +1183,64 @@
     return "SH-T" + n;
   }
 
+  /** Stripe-ready purchase reference (swap for real PaymentIntent id when Stripe is live). */
+  function newPurchaseId() {
+    return "pi_sh_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-5);
+  }
+
+  function guestKey(guest) {
+    if (!guest || typeof guest !== "object") return "";
+    var email = String(guest.email || "").trim().toLowerCase();
+    if (email) return "e:" + email;
+    var phone = String(guest.phone || "").replace(/\D/g, "");
+    if (phone.length >= 7) return "p:" + phone;
+    var name = String(guest.name || "").trim().toLowerCase();
+    return name ? "n:" + name : "";
+  }
+
+  function ordersForGuest(guest) {
+    var key = guestKey(guest);
+    if (!key) return [];
+    return localOrders().filter(function (order) {
+      return guestKey(order.guest) === key && !order.test;
+    });
+  }
+
+  function guestVisitStats(rows) {
+    var map = {};
+    (rows || localOrders()).forEach(function (order) {
+      if (!order || order.test || order.status === "cancelada") return;
+      var key = guestKey(order.guest);
+      if (!key) return;
+      if (!map[key]) {
+        map[key] = {
+          key: key,
+          name: (order.guest && order.guest.name) || "—",
+          email: (order.guest && order.guest.email) || "",
+          phone: (order.guest && order.guest.phone) || "",
+          visits: 0,
+          spent: 0,
+          lastAt: order.created || "",
+          lastId: order.id,
+          lastPurchaseId: order.purchaseId || ""
+        };
+      }
+      map[key].visits += 1;
+      map[key].spent += Number(order.total) || 0;
+      if (String(order.created || "") > String(map[key].lastAt || "")) {
+        map[key].lastAt = order.created;
+        map[key].lastId = order.id;
+        map[key].lastPurchaseId = order.purchaseId || map[key].lastPurchaseId;
+        map[key].name = (order.guest && order.guest.name) || map[key].name;
+        map[key].email = (order.guest && order.guest.email) || map[key].email;
+        map[key].phone = (order.guest && order.guest.phone) || map[key].phone;
+      }
+    });
+    return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) {
+      return b.visits - a.visits || String(b.lastAt).localeCompare(String(a.lastAt));
+    });
+  }
+
   function deleteOrder(id) {
     var all = localOrders().filter(function (order) { return order.id !== id; });
     write("sh.orders", all);
@@ -1322,6 +1380,10 @@
     patchOrder: patchOrder,
     newId: newId,
     newTestId: newTestId,
+    newPurchaseId: newPurchaseId,
+    guestKey: guestKey,
+    ordersForGuest: ordersForGuest,
+    guestVisitStats: guestVisitStats,
     deleteOrder: deleteOrder,
     clearTestOrders: clearTestOrders,
     pullBook: pullBook,

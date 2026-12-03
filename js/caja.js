@@ -201,13 +201,14 @@
     var pack = packs[kind] || packs.flash;
     return {
       id: id,
+      purchaseId: typeof SH.newPurchaseId === "function" ? SH.newPurchaseId() : ("pi_sh_test_" + id),
       created: new Date().toISOString(),
       items: pack.items,
       service: "recoger",
       drop: null,
       miles: 0,
       eta: HOUSE.prepMin || 18,
-      guest: { name: guest, phone: "7865550199", google: false },
+      guest: { name: guest, phone: "7865550199", email: "", google: false },
       pay: "efectivo",
       paid: true,
       status: "nueva",
@@ -369,6 +370,7 @@
             escapeHtml(guest.name || "Sin nombre") +
             (guest.phone ? " · " + escapeHtml(guest.phone) : "") +
             " · " + escapeHtml(when(order)) +
+            (order.purchaseId ? " · <code>" + escapeHtml(order.purchaseId) + "</code>" : "") +
           "</p>" +
           kitchen +
           '<p class="ticket-sum">' +
@@ -533,6 +535,27 @@
     if (foot) foot.textContent = countPaid + (countPaid === 1 ? " compra · total" : " compras · total");
   }
 
+  function paintGuests(rows) {
+    var box = document.getElementById("guest-roster");
+    if (!box) return;
+    var stats = typeof SH.guestVisitStats === "function" ? SH.guestVisitStats(rows) : [];
+    if (!stats.length) {
+      box.innerHTML = '<p class="empty">Cuando haya compras reales, verás nombre y cuántas veces volvieron.</p>';
+      return;
+    }
+    box.innerHTML = stats.slice(0, 40).map(function (guest) {
+      return '<article class="guest-card">' +
+        "<h3>" + escapeHtml(guest.name) + "</h3>" +
+        "<p>" + guest.visits + (guest.visits === 1 ? " compra" : " compras") +
+          " · " + SH.money(guest.spent) + "</p>" +
+        "<p class=\"guest-meta\">" +
+          escapeHtml(guest.email || guest.phone || "—") +
+          (guest.lastPurchaseId ? " · <code>" + escapeHtml(guest.lastPurchaseId) + "</code>" : "") +
+        "</p>" +
+      "</article>";
+    }).join("");
+  }
+
   function paint(rows) {
     allOrders = rows || [];
     var box = document.getElementById("orders");
@@ -544,6 +567,7 @@
       : '<p class="empty">Todavía no entra nadie.</p>';
     paintDash(live);
     notifyKitchen(live);
+    paintGuests(allOrders);
     paintLedger();
     paintMap(live);
     var dot = document.getElementById("live-dot");

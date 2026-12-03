@@ -62,9 +62,9 @@
       btn.addEventListener("click", function () {
         if (needsGoogleGate()) {
           demandGoogle(tr(
-            "Para añadir platos a la cesta, entra con Google.",
-            "To add dishes to the basket, sign in with Google.",
-            "Pour ajouter des plats au panier, connecte-toi avec Google."
+            "Para añadir a la cesta necesitas estar logueado. Puedes seguir mirando la carta.",
+            "To add to the basket you need to be signed in. You can keep browsing the menu.",
+            "Pour ajouter au panier, il faut être connecté. Tu peux continuer à lire la carte."
           ));
           return;
         }
@@ -211,18 +211,47 @@
     return !!googleClientId() && !SH.requireGoogle();
   }
 
-  function demandGoogle(reason) {
-    openAccount();
+  function softLoginCopy(reason) {
+    return reason || tr(
+      "Para pedir o hablar con Snack necesitas estar logueado con Google. Si ya entraste antes, te recordamos.",
+      "To order or talk with Snack you need to be signed in with Google. If you signed in before, we remember you.",
+      "Pour commander ou parler avec Snack, il faut être connecté avec Google. Si tu t'es déjà connecté, on se souvient."
+    );
+  }
+
+  function showLoginHint(reason) {
+    var hint = document.getElementById("login-hint");
+    var text = document.getElementById("login-hint-text");
+    if (text) text.textContent = softLoginCopy(reason);
+    if (hint) {
+      hint.hidden = false;
+      hint.classList.add("is-on");
+    }
+  }
+
+  function hideLoginHint() {
+    var hint = document.getElementById("login-hint");
+    if (!hint) return;
+    hint.classList.remove("is-on");
+    hint.hidden = true;
+  }
+
+  function demandGoogle(reason, opts) {
+    if (!needsGoogleGate()) {
+      hideLoginHint();
+      return;
+    }
+    showLoginHint(reason);
     var note = document.getElementById("google-note");
     if (note) {
       note.hidden = false;
-      note.textContent = reason || tr(
-        "Para añadir a la cesta u ordenar con Snack, entra con Google. Tu clave se queda en Google — aquí solo el nombre y el correo confirmados.",
-        "To add to the basket or order with Snack, sign in with Google. Your password stays with Google — here only the confirmed name and email.",
-        "Pour ajouter au panier ou commander avec Snack, connecte-toi avec Google. Ton mot de passe reste chez Google — ici seulement le nom et l'e-mail confirmés."
-      );
+      note.textContent = softLoginCopy(reason);
     }
-    mountGoogle();
+    // Soft default: floating hint only. Open account sheet when checkout needs it or guest taps Entrar.
+    if (opts && opts.open) {
+      openAccount();
+      mountGoogle();
+    }
   }
 
   function firstName(who) {
@@ -277,10 +306,10 @@
     // Browse + look at basket freely. Google only when checking out (or adding / Snack AI).
     if (needsGoogleGate() && view === "check") {
       demandGoogle(tr(
-        "Para dejar el pedido hace falta Google.",
-        "Google sign-in is required to place the order.",
-        "La connexion Google est requise pour laisser la commande."
-      ));
+        "Para dejar el pedido necesitas estar logueado. Si ya entraste antes, te recordamos.",
+        "To place the order you need to be signed in. If you signed in before, we remember you.",
+        "Pour laisser la commande, il faut être connecté. Si tu t'es déjà connecté, on se souvient."
+      ), { open: true });
       return;
     }
     document.getElementById("scrim").hidden = false;
@@ -498,11 +527,11 @@
   function placeOrder() {
     if (needsGoogleGate()) {
       document.getElementById("check-error").textContent = tr(
-        "Entra con Google antes de mandar el pedido.",
-        "Sign in with Google before placing the order.",
-        "Connecte-toi avec Google avant d'envoyer la commande."
+        "Para mandar el pedido necesitas estar logueado.",
+        "To send the order you need to be signed in.",
+        "Pour envoyer la commande, il faut être connecté."
       );
-      demandGoogle();
+      demandGoogle(null, { open: true });
       return;
     }
     commitOrder();
@@ -553,8 +582,10 @@
     // Mostrador / commitment at checkout counts as ready for kitchen.
     // Cash/card/zelle on arrival stay unpaid until caja marks them.
     var paidNow = pay === "mostrador";
+    var purchaseId = typeof SH.newPurchaseId === "function" ? SH.newPurchaseId() : ("pi_sh_" + Date.now().toString(36));
     var order = {
       id: SH.newId(),
+      purchaseId: purchaseId,
       created: new Date().toISOString(),
       items: lines,
       service: service,
@@ -592,8 +623,10 @@
         : Promise.resolve({ skipped: true });
       return vaultPromise.then(function () {
         SH.clearCart();
+        renderCart();
         showTicket(ticket);
         paintMine();
+        paintMyOrders();
       });
     });
   }
@@ -634,8 +667,8 @@
         "</div>" +
         '<div class="ticket-rule" aria-hidden="true"></div>' +
         '<p class="ticket-kicker">' + tr("Tu comanda", "Your ticket", "Ta commande") + "</p>" +
-        '<p class="ticket-id">' + order.id + "</p>" +
-        (when ? '<p class="ticket-when">' + when + "</p>" : "") +
+        '<p class="ticket-id">' + (order.purchaseId || order.id) + "</p>" +
+        (when ? '<p class="ticket-when">' + when + (order.purchaseId ? " · " + order.id : "") + "</p>" : "") +
         '<p class="ticket-guest">' + tr("A nombre de ", "Under ", "Au nom de ") + "<b>" + (order.guest && order.guest.name ? order.guest.name : "") + "</b></p>" +
         '<p class="ticket-route">' + (order.service === "carrito"
           ? tr("El carrito sale hacia ", "Cart headed to ", "Le chariot part vers ") + where + tr(". Unos ", ". About ", ". Environ ") + order.eta + tr(" min.", " min.", " min.")
@@ -648,9 +681,22 @@
           "<div><span>" + tr("Impuesto", "Tax", "Taxe") + "</span><span>" + SH.money(order.tax || 0) + "</span></div>" +
           "<div class='ticket-due'><strong>" + tr("Total", "Total", "Total") + "</strong><strong>" + SH.money(order.total) + "</strong></div>" +
         "</div>" +
-        '<p class="ticket-foot">' + tr("Gracias. La plancha ya tiene tu nombre.", "Thanks. The grill already has your name.", "Merci. La plancha a déjà ton nom.") + "</p>" +
+        '<p class="ticket-ref">' + tr("Compra ", "Purchase ", "Achat ") +
+          "<code>" + (order.purchaseId || order.id) + "</code></p>" +
+        '<p class="ticket-foot">' + tr("Gracias. La plancha ya tiene tu nombre. La cesta quedó limpia.", "Thanks. The grill has your name. Your basket is clear.", "Merci. La plancha a ton nom. Le panier est vide.") + "</p>" +
+        '<button type="button" class="btn btn-ghost" id="see-my-orders" style="color:var(--ink);border-color:var(--line);margin-top:0.75rem">' +
+          tr("Ver mis pedidos", "View my orders", "Voir mes commandes") +
+        "</button>" +
       "</div>";
     showView("ticket");
+    var see = document.getElementById("see-my-orders");
+    if (see) {
+      see.addEventListener("click", function () {
+        closeDrawer();
+        openAccount();
+        paintMyOrders();
+      });
+    }
   }
 
   function paintMine() {
@@ -658,19 +704,86 @@
     if (!node) return;
     var ids = [];
     try { ids = JSON.parse(localStorage.getItem("sh.mine") || "[]"); } catch (e) {}
-    if (!ids.length) { node.hidden = true; return; }
-    var order = SH.localOrders().filter(function (row) { return row.id === ids[0]; })[0];
-    if (!order || order.status === "entregada" || order.status === "recogida" || order.status === "cancelada") {
-      node.hidden = true;
-      return;
-    }
+    var live = null;
+    ids.some(function (id) {
+      var order = SH.localOrders().filter(function (row) { return row.id === id; })[0];
+      if (order && order.status !== "entregada" && order.status !== "recogida" && order.status !== "cancelada") {
+        live = order;
+        return true;
+      }
+      return false;
+    });
     var labels = langCode() === "fr"
       ? { nueva: "reçue", plancha: "sur la presse", carrito: "sur le chariot", lista: "prête" }
       : langCode() === "en"
       ? { nueva: "received", plancha: "on the press", carrito: "on the cart", lista: "ready" }
       : { nueva: "recibido", plancha: "en la plancha", carrito: "en el carrito", lista: "listo" };
-    node.hidden = false;
-    node.textContent = order.id + " · " + (labels[order.status] || order.status);
+    if (live) {
+      node.hidden = false;
+      node.textContent = (live.purchaseId || live.id) + " · " + (labels[live.status] || live.status);
+      return;
+    }
+    var who = SH.profile();
+    var past = typeof SH.ordersForGuest === "function" ? SH.ordersForGuest(who) : [];
+    if (who && who.google && past.length) {
+      node.hidden = false;
+      node.textContent = tr("Mis pedidos · ", "My orders · ", "Mes commandes · ") + past.length;
+      return;
+    }
+    node.hidden = true;
+  }
+
+  function paintMyOrders() {
+    var box = document.getElementById("my-orders");
+    if (!box) return;
+    var who = SH.profile();
+    if (!who || !who.google) {
+      box.innerHTML = '<p class="my-orders-empty">' + tr(
+        "Entra con Google para ver tus compras anteriores.",
+        "Sign in with Google to see your past purchases.",
+        "Connecte-toi avec Google pour voir tes achats."
+      ) + "</p>";
+      return;
+    }
+    var rows = typeof SH.ordersForGuest === "function" ? SH.ordersForGuest(who) : [];
+    if (!rows.length) {
+      box.innerHTML = '<p class="my-orders-empty">' + tr(
+        "Aún no hay compras en esta casa con tu cuenta.",
+        "No purchases on this house with your account yet.",
+        "Pas encore d'achats dans cette maison avec ton compte."
+      ) + "</p>";
+      return;
+    }
+    box.innerHTML = '<p class="my-orders-head">' + tr("Tus compras", "Your purchases", "Tes achats") +
+      " · " + rows.length + "</p>" +
+      rows.slice(0, 12).map(function (order) {
+        var when = "";
+        try {
+          when = new Date(order.created).toLocaleString(langCode() === "en" ? "en" : langCode() === "fr" ? "fr" : "es", {
+            day: "numeric", month: "short", hour: "numeric", minute: "2-digit"
+          });
+        } catch (e) {}
+        return '<article class="my-order">' +
+          "<b>" + escapeHtml(order.purchaseId || order.id) + "</b>" +
+          "<span>" + escapeHtml(order.id) + " · " + escapeHtml(statusLabelSafe(order)) + "</span>" +
+          "<span>" + escapeHtml(when) + " · " + SH.money(order.total) + "</span>" +
+        "</article>";
+      }).join("");
+  }
+
+  function statusLabelSafe(order) {
+    var labels = langCode() === "en"
+      ? { nueva: "received", plancha: "grilling", lista: "ready", entregada: "delivered", recogida: "picked up", cancelada: "canceled" }
+      : { nueva: "recibido", plancha: "plancha", lista: "listo", entregada: "entregado", recogida: "recogido", cancelada: "cancelado" };
+    return labels[order.status] || order.status || "";
+  }
+
+  function escapeHtml(value) {
+    return String(value || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
   }
 
   function mountMap() {
@@ -757,9 +870,18 @@
       picture: data.picture || ""
     };
     SH.saveProfile(profile);
+    hideLoginHint();
     paintAccount();
     renderCart();
-    showWelcome(profile);
+    paintMyOrders();
+    try {
+      if (sessionStorage.getItem("sh.welcomed") !== profile.email) {
+        sessionStorage.setItem("sh.welcomed", profile.email);
+        showWelcome(profile);
+      }
+    } catch (e) {
+      showWelcome(profile);
+    }
   }
 
   function mountGoogle() {
@@ -881,18 +1003,19 @@
     }
     if (!node) return;
     if (who && who.google) {
-      node.textContent = tr("Bienvenido, ", "Welcome, ", "Bienvenue, ") + (who.name || nick) +
-        (who.email ? " · " + who.email : "") +
-        tr(". Ya te reconocemos para pedir y hablar con Snack.", ". You're signed in to order and talk with Snack.", ". On te reconnaît pour commander et parler avec Snack.");
+      node.textContent = tr("Hola, ", "Hi, ", "Salut, ") + (who.name || nick) +
+        tr(". Ya estás logueado — puedes pedir y hablar con Snack.", ". You're signed in — you can order and talk with Snack.", ". Tu es connecté — tu peux commander et parler avec Snack.");
+      hideLoginHint();
     } else if (googleClientId()) {
       node.textContent = tr(
-        "Navega libre. Para añadir a la cesta u ordenar con Snack, entra con Google.",
-        "Browse freely. To add to the basket or order with Snack, sign in with Google.",
-        "Navigue librement. Pour ajouter au panier ou commander avec Snack, connecte-toi avec Google."
+        "Puedes mirar la carta libre. Para pedir o usar Snack, entra con Google (te recordamos la próxima vez).",
+        "Browse the menu freely. To order or use Snack, sign in with Google (we'll remember you next time).",
+        "Tu peux lire la carte librement. Pour commander ou utiliser Snack, connecte-toi avec Google (on s'en souvient)."
       );
     } else {
       node.textContent = tr("Todavía sin nombre. El teléfono basta.", "No name yet. The phone is enough.", "Pas encore de nom. Le téléphone suffit.");
     }
+    paintMyOrders();
   }
 
   function openAccount() {
@@ -996,11 +1119,27 @@
     });
     document.addEventListener("sh:need-google", function () {
       demandGoogle(tr(
-        "Para ordenar con Snack AI hace falta entrar con Google. Puedes seguir mirando la carta sin sesión.",
-        "To order with Snack AI you need Google sign-in. You can keep browsing the menu without signing in.",
-        "Pour commander avec Snack AI, il faut Google. Tu peux continuer à lire la carte sans session."
+        "Para pedir con Snack necesitas estar logueado. La carta la puedes seguir viendo.",
+        "To order with Snack you need to be signed in. You can keep browsing the menu.",
+        "Pour commander avec Snack, il faut être connecté. Tu peux continuer à lire la carte."
       ));
     });
+    var hintGo = document.getElementById("login-hint-go");
+    var hintX = document.getElementById("login-hint-x");
+    if (hintGo) hintGo.addEventListener("click", function () {
+      hideLoginHint();
+      openAccount();
+      mountGoogle();
+    });
+    if (hintX) hintX.addEventListener("click", hideLoginHint);
+    var mineBtn = document.getElementById("mine");
+    if (mineBtn) {
+      mineBtn.style.cursor = "pointer";
+      mineBtn.addEventListener("click", function () {
+        openAccount();
+        paintMyOrders();
+      });
+    }
     var findForm = document.getElementById("find-form");
     if (findForm) {
       findForm.addEventListener("submit", function (event) {
@@ -1171,6 +1310,17 @@
     paintDrop();
     paintAccount();
     mountGoogle();
+    paintMine();
+    // Already logged in this browser → quiet welcome once, no login drama.
+    if (!needsGoogleGate()) {
+      var who = SH.profile();
+      try {
+        if (who && who.google && who.email && sessionStorage.getItem("sh.welcomed") !== who.email) {
+          sessionStorage.setItem("sh.welcomed", who.email);
+          showWelcome(who);
+        }
+      } catch (e) {}
+    }
   });
   if (typeof SH.startRealtime === "function") {
     SH.startRealtime(function (meta) {

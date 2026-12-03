@@ -16,8 +16,8 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <link rel="preload" href="assets/load-hunter.mp4?v=13" as="video" type="video/mp4">
-  <link rel="stylesheet" href="css/styles.css?v=52">
-  <link rel="stylesheet" href="css/order.css?v=43">
+  <link rel="stylesheet" href="css/styles.css?v=53">
+  <link rel="stylesheet" href="css/order.css?v=45">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -455,7 +455,7 @@
       <div id="view-check" hidden>
         <div class="choice-row">
           <button class="choice is-on" id="opt-recoger" type="button"><b data-i18n="pickup">Recoger</b><small data-i18n="pickupSub">En la casa</small></button>
-          <button class="choice" id="opt-carrito" type="button"><b data-i18n="cart">Carrito</b><small data-i18n="cartSub">Tres millas</small></button>
+          <button class="choice" id="opt-carrito" type="button"><b data-i18n="cart">Carrito</b><small data-i18n="cartSub">2.3 millas</small></button>
         </div>
         <div id="drop-fields" hidden>
           <label class="field"><span data-i18n="street">Calle</span><input id="check-street" type="search" data-i18n-placeholder="streetPh" placeholder="3799 NW 7th St, Miami" autocomplete="off"></label>
@@ -497,12 +497,16 @@
       <button class="icon-x" id="account-x" type="button" data-i18n-aria="close" aria-label="Cerrar">×</button>
     </div>
     <div class="account-body">
-      <p id="account-state" data-i18n="accountLead">Todavía sin nombre. El teléfono basta.</p>
+      <p id="account-state" data-i18n="accountLead">Puedes mirar la carta libre. Para pedir o hablar con Snack, entra con Google — te recordamos la próxima vez.</p>
       <div id="google-slot"></div>
-      <p class="google-note" id="google-note" hidden data-i18n="googleNote">Para pedir, entra con Google. Tus credenciales van a Google; esta casa solo guarda el nombre y el correo confirmados.</p>
+      <p class="google-note" id="google-note" hidden data-i18n="googleNote">Para hacer pedidos necesitas estar logueado. Tu clave se queda en Google; aquí solo el nombre y el correo.</p>
       <label class="field"><span data-i18n="name">Nombre</span><input id="acc-name" autocomplete="name"></label>
       <label class="field"><span data-i18n="phone">Teléfono</span><input id="acc-phone" type="tel" autocomplete="tel"></label>
       <button class="phone-save" id="save-phone" type="button" data-i18n="save">Guardar</button>
+      <section class="my-orders-wrap" aria-label="Mis pedidos">
+        <p class="kicker">Mis pedidos</p>
+        <div id="my-orders" class="my-orders"></div>
+      </section>
       <p class="staff-doors">
         <a class="caja-link" href="caja.html" data-i18n="theBox">La caja</a>
         <span aria-hidden="true"> · </span>
@@ -514,6 +518,13 @@
   </aside>
 
   <div id="welcome-toast" class="welcome-toast" hidden aria-live="polite"></div>
+  <div id="login-hint" class="login-hint" hidden>
+    <p id="login-hint-text">Para pedir o hablar con Snack necesitas estar logueado.</p>
+    <div class="login-hint-actions">
+      <button type="button" id="login-hint-x" class="btn btn-ghost">Ahora no</button>
+      <button type="button" id="login-hint-go" class="btn btn-solid">Entrar</button>
+    </div>
+  </div>
 
   <nav class="dock" data-i18n-aria="dockLabel" aria-label="La casa">
     <a href="#top">
@@ -542,11 +553,11 @@
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>window.MAP = window.L;</script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
-  <script src="js/i18n.js?v=14"></script>
-  <script src="js/house.js?v=32"></script>
-  <script src="js/app.js?v=40"></script>
+  <script src="js/i18n.js?v=15"></script>
+  <script src="js/house.js?v=35"></script>
+  <script src="js/app.js?v=41"></script>
   <script src="js/main.js?v=18"></script>
   <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
-  <script src="js/voice.js?v=11"></script>
+  <script src="js/voice.js?v=12"></script>
 </body>
 </html>

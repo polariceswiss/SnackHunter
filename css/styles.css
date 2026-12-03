@@ -1695,6 +1695,8 @@ section[id],
     margin-bottom: 0.28rem;
     padding: 0.48rem 0.62rem;
     border-radius: 0.75rem;
+    scroll-margin-top: calc(var(--header) + 0.55rem);
+    scroll-margin-bottom: 5.6rem;
   }
 
   .dish h4 { font-size: 1.02rem; }
@@ -1829,6 +1831,7 @@ html[data-theme="light"] .counter-note { border-top-color: rgba(20, 17, 14, 0.12
   top: max(1rem, env(safe-area-inset-top));
   z-index: 95;
   transform: translate(-50%, -0.4rem);
+  max-width: min(92vw, 22rem);
   padding: 0.7rem 1.1rem;
   border-radius: 999px;
   background: rgba(20, 17, 14, 0.92);
@@ -1836,7 +1839,9 @@ html[data-theme="light"] .counter-note { border-top-color: rgba(20, 17, 14, 0.12
   border: 1px solid rgba(198, 146, 58, 0.45);
   font-family: "Outfit", sans-serif;
   font-weight: 600;
+  font-size: 0.92rem;
   letter-spacing: -0.01em;
+  text-align: center;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
   opacity: 0;
   pointer-events: none;
@@ -1846,6 +1851,7 @@ html[data-theme="light"] .counter-note { border-top-color: rgba(20, 17, 14, 0.12
   opacity: 1;
   transform: translate(-50%, 0);
 }
+.welcome-toast[hidden] { display: none !important; }
 .map-stage {
   display: grid;
   gap: 0.55rem;

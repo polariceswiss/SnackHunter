@@ -372,6 +372,48 @@ input {
   color: #f0a090;
   border-color: rgba(200, 80, 60, 0.45);
 }
+.guests {
+  padding: 1.2rem 1.2rem 0.4rem;
+}
+.guest-roster {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.65rem;
+  margin: 0.75rem 0 1rem;
+}
+.guest-card {
+  border-radius: 1rem;
+  padding: 0.85rem 0.9rem;
+  background: rgba(243, 238, 230, 0.04);
+  border: 1px solid rgba(243, 238, 230, 0.1);
+}
+.guest-card h3 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.15rem;
+  letter-spacing: -0.03em;
+}
+.guest-card p {
+  margin: 0.35rem 0 0;
+  color: rgba(243, 238, 230, 0.7);
+  font-size: 0.86rem;
+}
+.guest-meta {
+  font-size: 0.75rem !important;
+  word-break: break-all;
+}
+.guest-meta code {
+  font-size: 0.7rem;
+  color: #e0c07a;
+}
+@media (max-width: 640px) {
+  .guest-roster {
+    grid-template-columns: 1fr;
+  }
+  .guests {
+    padding-inline: 0.85rem;
+  }
+}
 .dash-card {
   border-radius: 1rem;
   padding: 0.85rem 0.9rem;
