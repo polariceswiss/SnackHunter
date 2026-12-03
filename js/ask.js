@@ -11,7 +11,7 @@
 
   function code() {
     try {
-      if (window.L && L.lang) return L.lang();
+      if (window.SHI18n && SHI18n.lang) return SHI18n.lang();
     } catch (e) {}
     return "es";
   }

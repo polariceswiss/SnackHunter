@@ -14,6 +14,9 @@ body { margin: 0; background: var(--ink); color: var(--paper); font-family: var(
 a { color: inherit; }
 button, input { font: inherit; }
 
+/* #lock { display:grid } was overriding the HTML hidden attribute */
+[hidden] { display: none !important; }
+
 #lock {
   min-height: 100vh;
   display: grid;

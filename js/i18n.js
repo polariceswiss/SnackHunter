@@ -447,7 +447,8 @@
     document.dispatchEvent(new CustomEvent("sh:lang"));
   }
 
-  window.L = { lang: lang, t: t, apply: apply, setLang: setLang };
+  // Never use window.L — Leaflet owns that global on map pages.
+  window.SHI18n = { lang: lang, t: t, apply: apply, setLang: setLang };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", apply);
   } else {

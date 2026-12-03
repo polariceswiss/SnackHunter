@@ -2,7 +2,7 @@
   var SH = window.SH;
   var HOUSE = SH.HOUSE;
   function langCode() {
-    return window.L && L.lang ? L.lang() : "es";
+    return window.SHI18n && SHI18n.lang ? SHI18n.lang() : "es";
   }
   function tr(es, en, fr) {
     var code = langCode();
@@ -515,12 +515,12 @@
 
   function mountMap() {
     var box = document.getElementById("map");
-    var Leaflet = window.MAP;
+    var Leaflet = window.MAP && window.MAP.map ? window.MAP : (window.L && window.L.map && !window.L.lang ? window.L : null);
     if (!box || !Leaflet || !Leaflet.map) {
       if (box) box.textContent = tr("El mapa necesita conexión para dibujar el círculo.", "The map needs a connection to draw the circle.", "La carte a besoin d'une connexion pour dessiner le cercle.");
       return;
     }
-    map = Leaflet.map(box, { zoomControl: false, scrollWheelZoom: false }).setView([HOUSE.lat, HOUSE.lng], 13);
+    map = Leaflet.map(box, { zoomControl: true, scrollWheelZoom: true }).setView([HOUSE.lat, HOUSE.lng], 13);
     Leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap",
       maxZoom: 19
@@ -554,12 +554,23 @@
       if (near) map.setView([drop.lat, drop.lng], 16);
       paintDrop();
     }
-    setTimeout(function () {
+    function refreshMapSize() {
+      if (!map) return;
       map.invalidateSize();
       if (!(drop && SH.milesBetween(HOUSE.lat, HOUSE.lng, drop.lat, drop.lng) < 0.8)) {
         map.fitBounds(circle.getBounds(), { padding: [28, 28] });
       }
-    }, 450);
+    }
+    setTimeout(refreshMapSize, 200);
+    setTimeout(refreshMapSize, 800);
+    window.addEventListener("resize", refreshMapSize);
+    if (window.IntersectionObserver) {
+      new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (entry.isIntersecting) refreshMapSize();
+        });
+      }, { threshold: 0.15 }).observe(box);
+    }
   }
 
   function mountGoogle() {

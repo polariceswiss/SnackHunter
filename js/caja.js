@@ -4,13 +4,14 @@
   var map, layer;
 
   function openDesk() {
-    sessionStorage.setItem("sh.caja", "1");
+    try { sessionStorage.setItem("sh.caja", "1"); } catch (e) {}
     document.getElementById("lock").hidden = true;
     document.getElementById("desk").hidden = false;
     fillHouse();
     fillPrices();
     refresh();
-    mountMap();
+    // Map must init after desk is visible or Leaflet gets a 0×0 box.
+    setTimeout(mountMap, 40);
   }
 
   function fillHouse() {
@@ -115,34 +116,39 @@
 
   function mountMap() {
     var box = document.getElementById("caja-map");
-    if (!box || !window.L || map) return;
-    map = L.map(box, { zoomControl: false, scrollWheelZoom: false }).setView([HOUSE.lat, HOUSE.lng], 12);
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    var Leaflet = window.MAP && window.MAP.map ? window.MAP : (window.L && window.L.map ? window.L : null);
+    if (!box || !Leaflet || map) return;
+    map = Leaflet.map(box, { zoomControl: true, scrollWheelZoom: true }).setView([HOUSE.lat, HOUSE.lng], 12);
+    Leaflet.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap",
       maxZoom: 19
     }).addTo(map);
-    L.circle([HOUSE.lat, HOUSE.lng], {
+    Leaflet.circle([HOUSE.lat, HOUSE.lng], {
       radius: HOUSE.radiusMi * 1609.344,
       color: "#c6a15b",
       weight: 1.2,
       fillColor: "#c6a15b",
       fillOpacity: 0.12
     }).addTo(map);
-    L.marker([HOUSE.lat, HOUSE.lng], {
+    Leaflet.marker([HOUSE.lat, HOUSE.lng], {
       interactive: false,
-      icon: L.divIcon({ className: "", html: '<div class="house-pin"></div>', iconSize: [14, 14] })
+      icon: Leaflet.divIcon({ className: "", html: '<div class="house-pin"></div>', iconSize: [14, 14] })
     }).addTo(map);
-    layer = L.layerGroup().addTo(map);
-    setTimeout(function () { map.invalidateSize(); }, 300);
+    layer = Leaflet.layerGroup().addTo(map);
+    setTimeout(function () { map.invalidateSize(); }, 120);
+    setTimeout(function () { map.invalidateSize(); }, 500);
+    window.addEventListener("resize", function () { if (map) map.invalidateSize(); });
   }
 
   function paintMap(live) {
     if (!layer) return;
+    var Leaflet = window.MAP && window.MAP.map ? window.MAP : (window.L && window.L.map ? window.L : null);
+    if (!Leaflet) return;
     layer.clearLayers();
     live.forEach(function (order) {
       if (!order.drop) return;
-      L.marker([order.drop.lat, order.drop.lng], {
-        icon: L.divIcon({ className: "", html: '<div class="drop-pin"></div>', iconSize: [14, 14] })
+      Leaflet.marker([order.drop.lat, order.drop.lng], {
+        icon: Leaflet.divIcon({ className: "", html: '<div class="drop-pin"></div>', iconSize: [14, 14] })
       }).bindTooltip(order.id + " · " + order.guest.name).addTo(layer);
     });
   }
@@ -150,19 +156,28 @@
   document.getElementById("pin-form").addEventListener("submit", function (event) {
     event.preventDefault();
     var pin = document.getElementById("pin").value.trim();
-    function openWith(ok) {
+    var err = document.getElementById("pin-error");
+    err.textContent = "";
+    if (!pin) {
+      err.textContent = "Escribe la clave.";
+      return;
+    }
+    function openWith(ok, offline) {
       if (!ok) {
-        document.getElementById("pin-error").textContent = "Esa no es la clave.";
+        err.textContent = offline
+          ? "Clave incorrecta, o enciende el server.py en esta PC."
+          : "Esa no es la clave.";
         return;
       }
-      sessionStorage.setItem("sh.cajaPin", pin);
+      try { sessionStorage.setItem("sh.cajaPin", pin); } catch (e) {}
       openDesk();
     }
     fetch("/api/orders", { headers: { "X-House-Pin": pin } }).then(function (res) {
-      if (res.status === 401) { openWith(false); return; }
-      openWith(res.ok || pin === String(SH.settings().pin));
+      if (res.status === 401) { openWith(false, false); return; }
+      if (res.ok) { openWith(true, false); return; }
+      openWith(pin === String(SH.settings().pin || SH.HOUSE.pin), true);
     }).catch(function () {
-      openWith(pin === String(SH.settings().pin));
+      openWith(pin === String(SH.settings().pin || SH.HOUSE.pin), true);
     });
   });
 
@@ -209,7 +224,7 @@
     SH.pushBook();
   });
 
-  if (sessionStorage.getItem("sh.caja") === "1") openDesk();
+  if (sessionStorage.getItem("sh.caja") === "1" && sessionStorage.getItem("sh.cajaPin")) openDesk();
   setInterval(function () {
     if (!document.getElementById("desk").hidden) refresh();
   }, 4000);

@@ -203,11 +203,11 @@
 
   function paintTheme() {
     var light = root.getAttribute("data-theme") === "light";
-    if (!themeBtn || !window.L) return;
+    if (!themeBtn || !window.SHI18n) return;
     var sun = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 2.6v2.1M12 19.3v2.1M2.6 12h2.1M19.3 12h2.1M5.1 5.1l1.5 1.5M17.4 17.4l1.5 1.5M18.9 5.1l-1.5 1.5M6.6 17.4l-1.5 1.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
     var moon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 3.4a7.6 7.6 0 1 0 4.8 12.4A6.7 6.7 0 0 1 16 3.4z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>';
     themeBtn.innerHTML = light ? moon : sun;
-    themeBtn.setAttribute("aria-label", light ? L.t("themeDark") : L.t("themeLight"));
+    themeBtn.setAttribute("aria-label", light ? SHI18n.t("themeDark") : SHI18n.t("themeLight"));
     themeBtn.setAttribute("aria-pressed", light ? "true" : "false");
     var chrome = document.querySelector('meta[name="theme-color"]');
     if (chrome) chrome.setAttribute("content", light ? "#f4efe6" : "#000000");
