@@ -175,6 +175,15 @@
     });
   }
 
+  if (window.SH && typeof SH.onHouseChange === "function") {
+    SH.onHouseChange(function (event) {
+      var key = event && event.detail && event.detail.key;
+      if (!key || key === "sh.orders") {
+        if (deskReady) refresh();
+      }
+    });
+  }
+
   function detectNew(all) {
     var firstBoot = !Object.keys(seen).length;
     (all || []).forEach(function (order) {
@@ -488,7 +497,7 @@
         unlockWithPin(pin, true);
         return;
       }
-      $("pin-error").textContent = "No hay API en este origen. Abre http://127.0.0.1:8765/cocina.html";
+      $("pin-error").textContent = "Clave incorrecta.";
     });
   });
 

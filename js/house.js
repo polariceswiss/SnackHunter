@@ -514,6 +514,31 @@
 
   function write(key, value) {
     localStorage.setItem(key, JSON.stringify(value));
+    if (key === "sh.orders" || key === "sh.settings" || key === "sh.prices") {
+      try {
+        document.dispatchEvent(new CustomEvent("sh:book", { detail: { key: key } }));
+      } catch (e) {}
+      try {
+        if (!window.__shBus) window.__shBus = new BroadcastChannel("snack-hunter-house");
+        window.__shBus.postMessage({ key: key, at: Date.now() });
+      } catch (e) {}
+    }
+  }
+
+  function onHouseChange(fn) {
+    if (typeof fn !== "function") return function () {};
+    document.addEventListener("sh:book", fn);
+    window.addEventListener("storage", function (event) {
+      if (!event.key || event.key.indexOf("sh.") !== 0) return;
+      fn({ detail: { key: event.key } });
+    });
+    try {
+      if (!window.__shBus) window.__shBus = new BroadcastChannel("snack-hunter-house");
+      window.__shBus.addEventListener("message", function (event) {
+        fn({ detail: event.data || {} });
+      });
+    } catch (e) {}
+    return function () { document.removeEventListener("sh:book", fn); };
   }
 
   function settings() {
@@ -950,16 +975,19 @@
   }
 
   function loadOrders() {
+    // GitHub Pages / static live: localStorage is the ledger.
+    // Optional LAN server.py merges if present — never required.
+    var local = localOrders();
     return fetch("/api/orders", {
       headers: { "X-House-Pin": String(staffPin()) }
     }).then(function (res) {
       if (!res.ok) throw new Error("no");
       return res.json();
     }).then(function (rows) {
-      if (Array.isArray(rows)) write("sh.orders", rows);
+      if (Array.isArray(rows) && rows.length) write("sh.orders", rows);
       return localOrders();
     }).catch(function () {
-      return localOrders();
+      return local;
     });
   }
 
@@ -1061,6 +1089,7 @@
     patchOrder: patchOrder,
     newId: newId,
     pullBook: pullBook,
-    pushBook: pushBook
+    pushBook: pushBook,
+    onHouseChange: onHouseChange
   };
 })();

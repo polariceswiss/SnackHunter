@@ -363,6 +363,15 @@
     SH.loadOrders().then(paint);
   }
 
+  if (typeof SH.onHouseChange === "function") {
+    SH.onHouseChange(function (event) {
+      var key = event && event.detail && event.detail.key;
+      if (!key || key === "sh.orders" || key === "sh.prices" || key === "sh.settings") {
+        if (!document.getElementById("desk").hidden) refresh();
+      }
+    });
+  }
+
   function mountMap() {
     var box = document.getElementById("caja-map");
     var Leaflet = window.MAP && window.MAP.map ? window.MAP : (window.L && window.L.map ? window.L : null);
@@ -410,9 +419,7 @@
     }
     function openWith(ok, offline) {
       if (!ok) {
-        err.textContent = offline
-          ? "Clave incorrecta, o enciende el server.py en esta PC."
-          : "Esa no es la clave.";
+        err.textContent = "Esa no es la clave.";
         return;
       }
       try {

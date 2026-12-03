@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <link rel="preload" href="assets/load-hunter.mp4?v=13" as="video" type="video/mp4">
-  <link rel="stylesheet" href="css/styles.css?v=49">
+  <link rel="stylesheet" href="css/styles.css?v=50">
   <link rel="stylesheet" href="css/order.css?v=42">
   <script type="application/ld+json">
   {
@@ -412,7 +412,6 @@
     <div class="footer-copy">
       <p class="footer-brand">Snack Hunter <em>Cafeteria</em></p>
       <p class="footer-place">Miami · 3799 NW 7th Street</p>
-      <p class="footer-staff"><a href="caja.html">Caja</a> · <a href="cocina.html">Cocina</a></p>
     </div>
     <a class="footer-phone" href="tel:+17862905242">786.290.5242</a>
   </footer>
@@ -493,6 +492,11 @@
       <label class="field"><span data-i18n="name">Nombre</span><input id="acc-name" autocomplete="name"></label>
       <label class="field"><span data-i18n="phone">Teléfono</span><input id="acc-phone" type="tel" autocomplete="tel"></label>
       <button class="phone-save" id="save-phone" type="button" data-i18n="save">Guardar</button>
+      <p class="staff-doors">
+        <a class="caja-link" href="caja.html" data-i18n="theBox">La caja</a>
+        <span aria-hidden="true"> · </span>
+        <a class="caja-link" href="cocina.html">Cocina</a>
+      </p>
     </div>
   </aside>
 
@@ -524,7 +528,7 @@
   <script>window.MAP = window.L;</script>
   <script src="https://accounts.google.com/gsi/client" async defer></script>
   <script src="js/i18n.js?v=13"></script>
-  <script src="js/house.js?v=25"></script>
+  <script src="js/house.js?v=27"></script>
   <script src="js/app.js?v=37"></script>
   <script src="js/main.js?v=18"></script>
   <script src="https://unpkg.com/@elevenlabs/convai-widget-embed" async type="text/javascript"></script>
