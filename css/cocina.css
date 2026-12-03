@@ -547,8 +547,17 @@ html, body {
 
 .flash-actions button { min-width: 10rem; }
 
+.desk,
+.rail-wrap,
+#rail {
+  overflow-x: hidden !important;
+}
+
 .rail-wrap {
   padding: 1.15rem 1.1rem 2.2rem;
+  max-width: 28rem;
+  margin: 0 auto;
+  width: 100%;
 }
 
 .rail-head {
@@ -566,19 +575,30 @@ html, body {
   font-size: 0.8rem;
 }
 
-.rail {
-  display: grid;
-  gap: 0.75rem;
-  padding: 0.2rem 0 1.4rem;
-  max-width: 26rem;
-  margin: 0 auto;
-  width: 100%;
-  align-content: start;
+/* Vertical queue only — never a side-scroll lane. */
+.rail,
+#rail.rail {
+  display: flex !important;
+  flex-direction: column !important;
+  flex-wrap: nowrap !important;
+  align-items: stretch !important;
+  gap: 0.75rem !important;
+  padding: 0.2rem 0 1.4rem !important;
+  max-width: 26rem !important;
+  width: 100% !important;
+  margin: 0 auto !important;
+  overflow-x: hidden !important;
+  overflow-y: visible !important;
+  scroll-snap-type: none !important;
 }
 
-.ticket-card {
+.ticket-card,
+#rail .ticket-card {
   position: relative;
-  width: 100%;
+  flex: 0 0 auto !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
   display: grid;
   gap: 0.42rem;
   padding: 1.05rem 1.05rem 1.1rem;
@@ -692,9 +712,9 @@ html, body {
   background: rgba(79, 143, 98, 0.12);
 }
 .ticket-card .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
   margin-top: 0.75rem;
   padding-top: 0.75rem;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
@@ -703,6 +723,11 @@ html, body {
   background: #4f8f62 !important;
   color: #f4efe6 !important;
   border-color: transparent !important;
+}
+.ticket-card .actions .ghost.notes,
+.ticket-card .actions .ghost[data-print],
+.ticket-card .actions .ghost[data-ack] {
+  grid-column: 1 / -1;
 }
 .ticket-card.is-closing {
   opacity: 0;
@@ -927,17 +952,10 @@ html, body {
   100% { transform: scale(1); }
 }
 
-.ticket-card .actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  margin-top: 0.4rem;
-}
-
 .ticket-card .actions button {
-  flex: 1 1 auto;
+  width: 100%;
   font-size: 0.68rem;
-  padding: 0.58rem 0.7rem;
+  padding: 0.62rem 0.7rem;
   border: 0;
   border-radius: 999px;
   cursor: pointer;
